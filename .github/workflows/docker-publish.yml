@@ -92,7 +92,7 @@ jobs:
           context: ./frontend
           push: ${{ github.event_name != 'pull_request' }}
           build-args: |
-            VITE_API_BASE_URL=${{ vars.VITE_API_BASE_URL || 'http://localhost:8000' }}
+            VITE_API_BASE_URL=${{ vars.VITE_API_BASE_URL || '' }}
           tags: |
             ${{ secrets.DOCKER_USERNAME }}/tikpulse-frontend:latest
             ${{ secrets.DOCKER_USERNAME }}/tikpulse-frontend:${{ steps.meta.outputs.short_sha }}
