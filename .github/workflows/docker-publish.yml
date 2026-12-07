@@ -33,7 +33,9 @@ jobs:
 
       - name: Run backend unit tests (no production secrets)
         working-directory: backend
-        run: pytest tests --ignore=tests/test_supabase_integration.py -q
+        env:
+          PYTHONPATH: .
+        run: python -m pytest tests --ignore=tests/test_supabase_integration.py -q
 
       - name: Set up Node.js 22
         uses: actions/setup-node@v4
