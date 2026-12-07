@@ -11,10 +11,12 @@ from app.ideation.trend_briefs import enrich_trends_with_briefs
 from app.matching.scorer import score_trend_fit
 from app.reports.exporter import render_markdown_report
 from app.workers.pipeline import run_live_analysis_pipeline
+from app.media.screenshot import get_cached_profile_screenshot
 from app.schemas.contracts import (
     AnalysisCreateRequest,
     AnalysisJobOut,
     AnalysisReport,
+    AnalyzedVideoOut,
     ChannelDNA,
     ChannelSnapshot,
     ContentPillarOut,
@@ -362,6 +364,50 @@ def _build_report_for_job(job_id: UUID) -> AnalysisReport:
         meta_html = YtdlpAdapter()._fetch_profile_html_meta(ch["username"])
         avatar_url = meta_html.get("avatar_url")
 
+    # Fetch up to 15 analyzed videos with transcript status
+    vids_res = (
+        supabase.table("videos")
+        .select("id, external_video_id, url, caption, published_at, views, likes, raw_metadata")
+        .eq("channel_id", ch["id"])
+        .order("published_at", desc=True)
+        .limit(15)
+        .execute()
+    ).data
+    vid_ids = [v["id"] for v in vids_res]
+    tr_map: dict[str, str] = {}
+    if vid_ids:
+        tr_rows = (
+            supabase.table("transcripts")
+            .select("video_id, transcription_status")
+            .in_("video_id", vid_ids)
+            .execute()
+        ).data
+        tr_map = {r["video_id"]: (r.get("transcription_status") or "") for r in tr_rows}
+
+    _STATUS_VI = {
+        "completed": "Đã nghe lời thoại",
+        "no_speech": "Không có lời thoại",
+        "failed": "Chưa trích xuất được lời thoại",
+    }
+    analyzed_videos = []
+    for v in vids_res:
+        raw_meta = v.get("raw_metadata") or {}
+        thumb = raw_meta.get("thumbnail") if isinstance(raw_meta, dict) else None
+        t_status = tr_map.get(v["id"])
+        analyzed_videos.append(
+            AnalyzedVideoOut(
+                external_video_id=v["external_video_id"],
+                url=v["url"],
+                caption=v.get("caption"),
+                thumbnail_url=thumb,
+                published_at=v.get("published_at"),
+                views=v.get("views"),
+                likes=v.get("likes"),
+                transcription_status=t_status or None,
+                transcript_status_label=_STATUS_VI.get(t_status, "Chưa có dữ liệu lời thoại"),
+            )
+        )
+
     return AnalysisReport(
         job_id=job_id,
         channel=ChannelSnapshot(
@@ -390,6 +436,8 @@ def _build_report_for_job(job_id: UUID) -> AnalysisReport:
             "Mức tăng trưởng chỉ là ước tính tham khảo dựa trên dữ liệu hiện có và không bảo đảm kết quả thực tế. "
             "Hiệu quả phụ thuộc vào chất lượng nội dung, thời điểm đăng và phản ứng của khán giả."
         ),
+        analyzed_videos=analyzed_videos,
+        profile_screenshot=get_cached_profile_screenshot(ch["username"]),
     )
 
 

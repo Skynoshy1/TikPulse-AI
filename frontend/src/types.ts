@@ -105,4 +105,23 @@ export interface AnalysisReport {
     style_summary?: string | null;
   } | null;
   growth_disclaimer?: string | null;
+  analyzed_videos?: AnalyzedVideoOut[];
+  profile_screenshot?: {
+    status: string;
+    image_url?: string | null;
+    captured_at?: string | null;
+    message?: string | null;
+  } | null;
+}
+
+export interface AnalyzedVideoOut {
+  external_video_id: string;
+  url: string;
+  caption: string | null;
+  thumbnail_url: string | null;
+  published_at: string | null;
+  views: number | null;
+  likes: number | null;
+  transcription_status: string | null;
+  transcript_status_label: string;
 }

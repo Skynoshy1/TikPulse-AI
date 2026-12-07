@@ -1,5 +1,6 @@
 import asyncio
 import math
+import os
 import shutil
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -18,13 +19,15 @@ from app.dna.repository import save_channel_dna
 from app.nlp.normalizer import fuse_video_text
 from app.schemas.contracts import JobStatus, Niche
 
+ASR_CONCURRENCY = max(1, int(os.getenv("ASR_CONCURRENCY", "2")))
 _ASR_MODEL: WhisperModel | None = None
+_HEAVY_PIPELINE_SEMAPHORE = asyncio.Semaphore(1)
 
 
 def _get_asr_model() -> WhisperModel:
     global _ASR_MODEL
     if _ASR_MODEL is None:
-        _ASR_MODEL = WhisperModel("base", device="cpu", compute_type="int8", num_workers=4)
+        _ASR_MODEL = WhisperModel("base", device="cpu", compute_type="int8", num_workers=ASR_CONCURRENCY)
     return _ASR_MODEL
 
 
@@ -246,7 +249,7 @@ def run_live_analysis_pipeline(job_id: str, username: str, force_refresh: bool =
         .execute()
     ).data
 
-    # 3. ASR with faster-whisper (concurrency=4) + temp audio cleanup
+    # 3. ASR with faster-whisper (balanced concurrency) + temp audio cleanup
     _update_job(job_id, JobStatus.TRANSCRIBING_AUDIO, "Đang nghe và chuyển lời thoại video...", 50, channel_id=channel_id, is_demo=False)
     t_asr = time.perf_counter()
     tmp_dir = Path(__file__).resolve().parents[2] / f"tmp_audio_{job_id[:8]}"
@@ -255,7 +258,7 @@ def run_live_analysis_pipeline(job_id: str, username: str, force_refresh: bool =
     asr_counts = {"completed": 0, "no_speech": 0, "failed": 0}
     tr_rows: list[dict] = []
 
-    with ThreadPoolExecutor(max_workers=4) as executor:
+    with ThreadPoolExecutor(max_workers=ASR_CONCURRENCY) as executor:
         futures = [executor.submit(_transcribe_one, asr_model, v, tmp_dir) for v in db_vids]
         for fut in as_completed(futures):
             st, row = fut.result()

@@ -233,42 +233,98 @@ export default function App() {
               </div>
 
               <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
-                <div className="rounded-xl bg-[#071A3A] p-4">
-                  <p className="text-xs text-[#F4F7FB]/60">Người theo dõi</p>
-                  <p className="mt-1 text-lg font-bold text-[#F4F7FB]">
-                    {report.channel.follower_count != null
-                      ? report.channel.follower_count.toLocaleString('vi-VN')
-                      : 'Chưa có dữ liệu'}
-                  </p>
-                </div>
+                {report.channel.follower_count != null && (
+                  <div className="rounded-xl bg-[#071A3A] p-4">
+                    <p className="text-xs text-[#F4F7FB]/60">Người theo dõi</p>
+                    <p className="mt-1 text-lg font-bold text-[#F4F7FB]">
+                      {report.channel.follower_count.toLocaleString('vi-VN')}
+                    </p>
+                  </div>
+                )}
                 <div className="rounded-xl bg-[#071A3A] p-4">
                   <p className="text-xs text-[#F4F7FB]/60">Video đã phân tích</p>
                   <p className="mt-1 text-lg font-bold text-[#F4F7FB]">
-                    {report.channel_summary?.video_count ?? 'Chưa có dữ liệu'}
+                    {report.analyzed_videos?.length ?? report.channel_summary?.video_count ?? 0}
                   </p>
                 </div>
-                <div className="rounded-xl bg-[#071A3A] p-4">
-                  <p className="text-xs text-[#F4F7FB]/60">Tổng lượt thích</p>
-                  <p className="mt-1 text-lg font-bold text-[#F4F7FB]">
-                    {report.channel_summary?.total_likes != null
-                      ? report.channel_summary.total_likes.toLocaleString('vi-VN')
-                      : 'Chưa có dữ liệu'}
-                  </p>
-                </div>
-                <div className="rounded-xl bg-[#071A3A] p-4">
-                  <p className="text-xs text-[#F4F7FB]/60">Tương tác trung bình</p>
-                  <p className="mt-1 text-lg font-bold text-[#D7FF3F]">
-                    {report.channel_summary?.avg_engagement_pct != null
-                      ? `${report.channel_summary.avg_engagement_pct}%`
-                      : 'Chưa có dữ liệu'}
-                  </p>
-                </div>
+                {report.channel_summary?.total_likes != null && (
+                  <div className="rounded-xl bg-[#071A3A] p-4">
+                    <p className="text-xs text-[#F4F7FB]/60">Tổng lượt thích</p>
+                    <p className="mt-1 text-lg font-bold text-[#F4F7FB]">
+                      {report.channel_summary.total_likes.toLocaleString('vi-VN')}
+                    </p>
+                  </div>
+                )}
+                {report.channel_summary?.avg_engagement_pct != null && (
+                  <div className="rounded-xl bg-[#071A3A] p-4">
+                    <p className="text-xs text-[#F4F7FB]/60">Tương tác trung bình</p>
+                    <p className="mt-1 text-lg font-bold text-[#D7FF3F]">
+                      {`${report.channel_summary.avg_engagement_pct}%`}
+                    </p>
+                  </div>
+                )}
               </div>
 
               {report.channel_summary?.style_summary && (
                 <p className="mt-4 text-sm text-[#F4F7FB]/85">
                   <strong>Phong cách kênh:</strong> {report.channel_summary.style_summary}
                 </p>
+              )}
+
+              {/* Analyzed Videos Evidence */}
+              {report.analyzed_videos && report.analyzed_videos.length > 0 && (
+                <div className="mt-6">
+                  <h3 className="mb-3 text-sm font-semibold uppercase tracking-wider text-[#F4F7FB]/70">
+                    Video đã phân tích ({report.analyzed_videos.length} video thật)
+                  </h3>
+                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {report.analyzed_videos.map((v) => (
+                      <div
+                        key={v.external_video_id}
+                        className="flex flex-col justify-between rounded-xl border border-[#1266C5]/30 bg-[#071A3A] p-3"
+                      >
+                        <div className="flex gap-3">
+                          {v.thumbnail_url ? (
+                            <img
+                              src={v.thumbnail_url}
+                              alt={v.caption || v.external_video_id}
+                              className="h-20 w-16 shrink-0 rounded-lg object-cover bg-[#10233F]"
+                            />
+                          ) : (
+                            <div className="flex h-20 w-16 shrink-0 items-center justify-center rounded-lg bg-[#10233F] text-xs text-[#F4F7FB]/40">
+                              Video
+                            </div>
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <p className="line-clamp-2 text-xs font-medium text-[#F4F7FB]">
+                              {v.caption || `Video #${v.external_video_id}`}
+                            </p>
+                            <div className="mt-1.5 flex flex-wrap gap-2 text-[11px] text-[#F4F7FB]/60">
+                              {v.published_at && (
+                                <span>{new Date(v.published_at).toLocaleDateString('vi-VN')}</span>
+                              )}
+                              {v.views != null && <span>{v.views.toLocaleString('vi-VN')} lượt xem</span>}
+                              {v.likes != null && <span>{v.likes.toLocaleString('vi-VN')} thích</span>}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-[#1266C5]/20 pt-2">
+                          <span className="rounded-md bg-[#1266C5]/20 px-2 py-0.5 text-[11px] text-[#F4F7FB]/80">
+                            {v.transcript_status_label}
+                          </span>
+                          <a
+                            href={v.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-xs font-semibold text-[#D7FF3F] hover:underline"
+                          >
+                            Mở video
+                          </a>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
               )}
 
               {/* Content Pillars */}

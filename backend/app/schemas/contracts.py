@@ -203,6 +203,25 @@ class AnalysisJobOut(BaseModel):
     is_demo: bool = False
 
 
+class AnalyzedVideoOut(BaseModel):
+    external_video_id: str
+    url: str
+    caption: str | None = None
+    thumbnail_url: str | None = None
+    published_at: datetime | None = None
+    views: int | None = None
+    likes: int | None = None
+    transcription_status: str | None = None
+    transcript_status_label: str = "Chưa có dữ liệu lời thoại"
+
+
+class ProfileScreenshotOut(BaseModel):
+    status: str = "disabled"
+    image_url: str | None = None
+    captured_at: datetime | None = None
+    message: str | None = None
+
+
 class AnalysisReport(BaseModel):
     job_id: UUID
     channel: ChannelSnapshot
@@ -219,3 +238,5 @@ class AnalysisReport(BaseModel):
     niche_confidence_label: str | None = None
     channel_summary: dict[str, Any] | None = None
     growth_disclaimer: str | None = None
+    analyzed_videos: list[AnalyzedVideoOut] = Field(default_factory=list)
+    profile_screenshot: ProfileScreenshotOut | None = None
