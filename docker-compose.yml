@@ -7,7 +7,7 @@ services:
     env_file:
       - ./backend/.env
     volumes:
-      - model_cache:/root/.cache/huggingface
+      - model_cache:/cache/huggingface
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
       interval: 10s

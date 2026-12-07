@@ -3,3 +3,6 @@ dist/
 .env
 .env.*
 .vite/
+*.log
+*.tmp
+tsconfig.tsbuildinfo

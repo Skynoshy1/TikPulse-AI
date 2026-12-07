@@ -4,8 +4,12 @@ __pycache__/
 .pytest_cache/
 .env
 .env.*
+tests/
+scripts/
 tmp_audio*/
 *.mp3
 *.m4a
 *.mp4
 *.wav
+*.log
+*.tmp
