@@ -35,6 +35,8 @@ jobs:
         working-directory: backend
         env:
           PYTHONPATH: .
+          SUPABASE_URL: https://ci-dummy.supabase.co
+          SUPABASE_SECRET_KEY: ci-dummy-test-key
         run: python -m pytest tests --ignore=tests/test_supabase_integration.py -q
 
       - name: Set up Node.js 22
