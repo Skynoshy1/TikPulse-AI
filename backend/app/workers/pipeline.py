@@ -159,8 +159,8 @@ def run_live_analysis_pipeline(job_id: str, username: str, force_refresh: bool =
                 _update_job(
                     job_id,
                     JobStatus.COMPLETED,
-                    "Hoàn tất (dữ liệu cache còn mới)",
-                    100,
+                    "Đang chuẩn bị video tham khảo và gợi ý (dữ liệu cache còn mới)...",
+                    88,
                     channel_id=ch["id"],
                     is_demo=ch.get("is_demo", False),
                     finished=True,
@@ -298,7 +298,7 @@ def run_live_analysis_pipeline(job_id: str, username: str, force_refresh: bool =
     timings["dna_sec"] = round(time.perf_counter() - t_dna, 2)
     timings["total_sec"] = round(time.perf_counter() - t_total, 2)
 
-    _update_job(job_id, JobStatus.COMPLETED, "Hoàn tất phân tích", 100, channel_id=channel_id, is_demo=False, finished=True)
+    _update_job(job_id, JobStatus.COMPLETED, "Đang chuẩn bị video tham khảo và gợi ý...", 88, channel_id=channel_id, is_demo=False, finished=True)
     return {
         "cache_hit": False,
         "username": username,

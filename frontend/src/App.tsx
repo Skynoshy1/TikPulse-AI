@@ -40,15 +40,20 @@ export default function App() {
         setStepLabel(current.current_step || 'Đang xử lý dữ liệu kênh...');
         await new Promise((r) => setTimeout(r, 2000));
         current = await getAnalysisStatus(current.job_id);
-        setJob(current);
+        setJob({
+          ...current,
+          progress_pct: Math.min(current.progress_pct ?? 10, 90),
+        });
       }
 
       if (current.status === 'failed' || current.status === 'cancelled') {
         throw new Error(current.error_message || 'Không thể phân tích kênh này.');
       }
 
-      setStepLabel('Đang tải báo cáo hoàn chỉnh...');
+      setJob({ ...current, progress_pct: 94 });
+      setStepLabel('Đang tạo gợi ý, video tham khảo và tải báo cáo...');
       const rep = await getAnalysisReport(current.job_id);
+      setJob({ ...current, progress_pct: 100 });
       setReport(rep);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Không thể kết nối tới máy chủ.';
