@@ -57,7 +57,7 @@ def _relevance_score(v: dict[str, Any], keywords: set[str], target_niche: str, c
     text = f"{v.get('caption') or ''} {' '.join(v.get('hashtags') or [])}".lower()
     hits = sum(1 for kw in keywords if kw in text)
     kw_score = min(1.0, hits / 3.0)
-    niche_bonus = 0.25 if ch_niche == target_niche else 0.0
+    niche_bonus = 0.15 if ch_niche == target_niche else 0.0
     return round(min(1.0, kw_score * 0.75 + niche_bonus), 4)
 
 
