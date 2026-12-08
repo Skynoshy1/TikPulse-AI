@@ -367,7 +367,7 @@ def _build_report_for_job(job_id: UUID) -> AnalysisReport:
     # Fetch up to 15 analyzed videos with transcript status
     vids_res = (
         supabase.table("videos")
-        .select("id, external_video_id, url, caption, published_at, views, likes, raw_metadata")
+        .select("id, external_video_id, url, caption, published_at, view_count, like_count, raw_metadata")
         .eq("channel_id", ch["id"])
         .order("published_at", desc=True)
         .limit(15)
@@ -401,8 +401,8 @@ def _build_report_for_job(job_id: UUID) -> AnalysisReport:
                 caption=v.get("caption"),
                 thumbnail_url=thumb,
                 published_at=v.get("published_at"),
-                views=v.get("views"),
-                likes=v.get("likes"),
+                views=v.get("view_count"),
+                likes=v.get("like_count"),
                 transcription_status=t_status or None,
                 transcript_status_label=_STATUS_VI.get(t_status, "Chưa có dữ liệu lời thoại"),
             )
