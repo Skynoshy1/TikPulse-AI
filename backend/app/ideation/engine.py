@@ -19,6 +19,32 @@ from app.schemas.contracts import (
 GEMINI_MODEL = "gemini-3.5-flash-lite"
 
 
+def call_gemini_with_retry(
+    client: genai.Client,
+    model: str,
+    contents: str,
+    config: types.GenerateContentConfig,
+    max_attempts: int = 3,
+):
+    """Call Gemini with short backoff on transient 503/429 errors."""
+    last_exc: Exception | None = None
+    for attempt in range(max_attempts):
+        try:
+            return client.models.generate_content(
+                model=model,
+                contents=contents,
+                config=config,
+            )
+        except Exception as exc:
+            last_exc = exc
+            msg = str(exc)
+            if ("503" in msg or "429" in msg or "UNAVAILABLE" in msg) and attempt < max_attempts - 1:
+                time.sleep(1.5 * (attempt + 1))
+                continue
+            raise
+    raise last_exc  # type: ignore[misc]
+
+
 def _generate_offline_candidates(
     dna: ChannelDNA,
     best_trends: Sequence[TrendFitResult],
@@ -98,7 +124,8 @@ def _generate_gemini_candidates(
     )
 
     t0 = time.perf_counter()
-    resp = client.models.generate_content(
+    resp = call_gemini_with_retry(
+        client=client,
         model=GEMINI_MODEL,
         contents=instruction,
         config=types.GenerateContentConfig(

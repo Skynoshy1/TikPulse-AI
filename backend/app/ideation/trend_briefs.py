@@ -5,7 +5,7 @@ from typing import Sequence
 from google import genai
 from google.genai import types
 
-from app.ideation.engine import GEMINI_MODEL
+from app.ideation.engine import GEMINI_MODEL, call_gemini_with_retry
 from app.schemas.contracts import ChannelDNA, TrendFitResult
 
 FALLBACK_MSG = "Chưa đủ dữ liệu để gợi ý cách triển khai"
@@ -40,7 +40,8 @@ def enrich_trends_with_briefs(
                 "how_to_film (mở đầu, cảnh quay, kết thúc), highlight_tip (1 chi tiết tạo khác biệt), caution_note (điều cần tránh).\n"
                 f"Dữ liệu:\n{json.dumps(payload, ensure_ascii=False)}"
             )
-            resp = client.models.generate_content(
+            resp = call_gemini_with_retry(
+                client=client,
                 model=GEMINI_MODEL,
                 contents=prompt,
                 config=types.GenerateContentConfig(
