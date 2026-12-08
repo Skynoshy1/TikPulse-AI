@@ -87,3 +87,19 @@ def _apply_fallback(t: TrendFitResult) -> None:
     t.how_to_film = FALLBACK_MSG
     t.highlight_tip = FALLBACK_MSG
     t.caution_note = FALLBACK_MSG
+
+
+def filter_ready_trends(trends: Sequence[TrendFitResult]) -> list[TrendFitResult]:
+    """Keep only trends that have real Vietnamese explanations (never show empty/fallback cards)."""
+    ready: list[TrendFitResult] = []
+    for t in trends:
+        if (
+            t.what_it_is
+            and t.what_it_is != FALLBACK_MSG
+            and t.why_it_fits
+            and t.why_it_fits != FALLBACK_MSG
+            and t.how_to_film
+            and t.how_to_film != FALLBACK_MSG
+        ):
+            ready.append(t)
+    return ready

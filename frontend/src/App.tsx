@@ -559,7 +559,12 @@ export default function App() {
                     { key: 'topic', label: 'Trend nội dung' },
                     { key: 'audio', label: 'Âm nhạc' },
                     { key: 'hashtag', label: 'Hashtag' },
-                  ].map((tab) => (
+                  ]
+                    .filter((tab) => {
+                      if (tab.key === 'all') return true;
+                      return (report?.trends || []).some((t) => (t.trend_type || 'topic') === tab.key);
+                    })
+                    .map((tab) => (
                     <button
                       key={tab.key}
                       type="button"

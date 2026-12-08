@@ -7,7 +7,7 @@ from fastapi.responses import PlainTextResponse
 
 from app.core.supabase_client import supabase
 from app.ideation.engine import generate_grounded_ideas_with_meta
-from app.ideation.trend_briefs import enrich_trends_with_briefs
+from app.ideation.trend_briefs import enrich_trends_with_briefs, filter_ready_trends
 from app.matching.scorer import score_trend_fit
 from app.reports.exporter import render_markdown_report
 from app.workers.pipeline import run_live_analysis_pipeline
@@ -433,7 +433,7 @@ def _build_report_for_job(job_id: UUID) -> AnalysisReport:
             last_collected_at=ch.get("last_collected_at"),
         ),
         dna=dna,
-        trends=best_trends,
+        trends=filter_ready_trends(best_trends),
         anti_trends=anti_trends,
         ideas=ideas,
         data_source=ds,
