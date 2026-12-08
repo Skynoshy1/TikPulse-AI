@@ -116,7 +116,7 @@ def _refresh_reference_channels(target: str, target_niche: str) -> dict[str, Any
                 "collected_at": now_iso,
             })
         if rows:
-            supabase.table("videos").upsert(rows, on_conflict="channel_id,external_video_id").execute()
+            supabase.table("videos").upsert(rows, on_conflict="external_video_id").execute()
 
     return stats
 
