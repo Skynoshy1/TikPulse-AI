@@ -553,32 +553,37 @@ export default function App() {
                   <span className="font-display text-xs font-semibold text-[#D7FF3F]">04 — Xu hướng ngách</span>
                   <h2 className="mt-1 font-display text-xl font-bold text-[#F4F7FB]">Trend &amp; Âm nhạc phù hợp</h2>
                 </div>
-                <div className="flex flex-wrap gap-2 text-xs">
-                  {[
+                {(() => {
+                  const availableTabs = [
                     { key: 'all', label: 'Tất cả' },
                     { key: 'topic', label: 'Trend nội dung' },
                     { key: 'audio', label: 'Âm nhạc' },
                     { key: 'hashtag', label: 'Hashtag' },
-                  ]
-                    .filter((tab) => {
-                      if (tab.key === 'all') return true;
-                      return (report?.trends || []).some((t) => (t.trend_type || 'topic') === tab.key);
-                    })
-                    .map((tab) => (
-                    <button
-                      key={tab.key}
-                      type="button"
-                      onClick={() => setTrendFilter(tab.key as typeof trendFilter)}
-                      className={`rounded-full px-3.5 py-1.5 font-display font-semibold transition ${
-                        trendFilter === tab.key
-                          ? 'bg-[#D7FF3F] text-[#071A3A]'
-                          : 'border border-white/10 bg-white/[0.04] text-[#F4F7FB]/80 hover:text-white'
-                      }`}
-                    >
-                      {tab.label}
-                    </button>
-                  ))}
-                </div>
+                  ].filter(
+                    (tab) =>
+                      tab.key === 'all' ||
+                      (report?.trends || []).some((t) => (t.trend_type || 'topic') === tab.key),
+                  );
+                  if (availableTabs.length <= 2) return null;
+                  return (
+                    <div className="flex flex-wrap gap-2 text-xs">
+                      {availableTabs.map((tab) => (
+                        <button
+                          key={tab.key}
+                          type="button"
+                          onClick={() => setTrendFilter(tab.key as typeof trendFilter)}
+                          className={`rounded-full px-3.5 py-1.5 font-display font-semibold transition ${
+                            trendFilter === tab.key
+                              ? 'bg-[#D7FF3F] text-[#071A3A]'
+                              : 'border border-white/10 bg-white/[0.04] text-[#F4F7FB]/80 hover:text-white'
+                          }`}
+                        >
+                          {tab.label}
+                        </button>
+                      ))}
+                    </div>
+                  );
+                })()}
               </div>
 
               {filteredTrends.length === 0 ? (
