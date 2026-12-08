@@ -690,7 +690,28 @@ export default function App() {
                     </div>
 
                     <div className="mt-3 flex flex-wrap gap-2 text-xs text-[#F4F7FB]/70">
-                      {idea.audio_id && <span className="rounded-full bg-white/[0.05] px-2.5 py-0.5">Nhạc: {idea.audio_id}</span>}
+                      {idea.audio_id && (() => {
+                        const isOriginal =
+                          idea.audio_id.toLowerCase().includes('original sound') ||
+                          idea.audio_id.toLowerCase().includes('âm thanh gốc');
+                        const evVideo = (report.analyzed_videos || []).find((v) =>
+                          idea.evidence_video_ids?.includes(v.external_video_id),
+                        );
+                        const audioHref =
+                          isOriginal && evVideo?.url
+                            ? evVideo.url
+                            : `https://www.tiktok.com/search?q=${encodeURIComponent(idea.audio_id)}`;
+                        return (
+                          <a
+                            href={audioHref}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 rounded-full border border-[#D7FF3F]/30 bg-[#D7FF3F]/10 px-2.5 py-0.5 font-medium text-[#D7FF3F] transition hover:bg-[#D7FF3F]/20"
+                          >
+                            Nghe nhạc: {idea.audio_id} ↗
+                          </a>
+                        );
+                      })()}
                       {idea.hashtags.map((h) => (
                         <span key={h} className="rounded-full bg-[#1266C5]/25 px-2.5 py-0.5">
                           #{h.replace(/^#/, '')}
