@@ -131,6 +131,7 @@ export interface ReferenceVideoOut {
   hashtags: string[];
   audio_title: string | null;
   source_query: string;
+  reference_group?: string;
   data_label: string;
   is_live: boolean;
   why_selected: string;

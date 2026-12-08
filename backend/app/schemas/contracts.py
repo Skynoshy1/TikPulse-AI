@@ -237,6 +237,7 @@ class ReferenceVideoOut(BaseModel):
     hashtags: list[str] = Field(default_factory=list)
     audio_title: str | None = None
     source_query: str
+    reference_group: str = "same_topic"  # "same_topic" | "off_topic_craft"
     data_label: str = "video tham khảo đang có tương tác tốt"
     is_live: bool = True
     why_selected: str = ""

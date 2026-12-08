@@ -8,7 +8,10 @@ from google.genai import types
 
 from app.core.supabase_client import supabase
 from app.ideation.engine import GEMINI_MODEL, call_gemini_with_retry
-from app.schemas.contracts import ChannelDNA, Niche, ReferenceVideoOut
+from app.schemas.contracts import ChannelDNA, ReferenceVideoOut
+
+SAME_TOPIC_THRESHOLD = 0.25
+CRAFT_ONLY_THRESHOLD = 0.10
 
 
 def _engagement_rate(v: dict[str, Any]) -> float:
@@ -34,87 +37,109 @@ def _views_per_day(v: dict[str, Any]) -> float:
         return float(views)
 
 
-def _keyword_overlap(text: str, keywords: set[str]) -> int:
-    if not text or not keywords:
-        return 0
-    low = text.lower()
-    return sum(1 for kw in keywords if kw in low)
+def _topic_keywords(dna: ChannelDNA, sample_captions: Sequence[str] | None) -> set[str]:
+    kws: set[str] = set()
+    for p in dna.pillars:
+        for tok in p.label.lower().replace("&", " ").split():
+            if len(tok) >= 3:
+                kws.add(tok)
+    for cap in (sample_captions or [])[:6]:
+        for tok in cap.lower().replace("#", " ").split():
+            if len(tok) >= 4:
+                kws.add(tok)
+    # Add tech/review keywords if channel is tech/review oriented
+    if any(w in " ".join(kws) for w in ("tech", "công nghệ", "review", "điện thoại", "laptop", "ai", "schannel")):
+        kws.update({"tech", "phone", "iphone", "samsung", "laptop", "camera", "review", "unbox", "gadget", "ai", "công nghệ", "điện thoại"})
+    return kws
+
+
+def _relevance_score(v: dict[str, Any], keywords: set[str], target_niche: str, ch_niche: str) -> float:
+    text = f"{v.get('caption') or ''} {' '.join(v.get('hashtags') or [])}".lower()
+    hits = sum(1 for kw in keywords if kw in text)
+    kw_score = min(1.0, hits / 3.0)
+    niche_bonus = 0.25 if ch_niche == target_niche else 0.0
+    return round(min(1.0, kw_score * 0.75 + niche_bonus), 4)
 
 
 def find_reference_videos(
     dna: ChannelDNA,
     sample_captions: Sequence[str] | None = None,
-    limit: int = 5,
+    limit: int = 6,
 ) -> tuple[list[ReferenceVideoOut], str]:
-    """Find real TikTok reference videos in the same niche, excluding the target channel."""
+    """Find real TikTok reference videos prioritized by topic relevance first, then engagement."""
     target = dna.channel_username.strip().lstrip("@").lower()
-    niche_val = dna.niche.value if isinstance(dna.niche, Niche) else str(dna.niche)
+    target_niche = dna.niche.value if hasattr(dna.niche, "value") else str(dna.niche)
+    keywords = _topic_keywords(dna, sample_captions)
 
-    # 1. Build search keywords from Content Pillars
-    keywords: set[str] = set()
-    for p in dna.pillars:
-        for tok in p.label.lower().replace("&", " ").split():
-            if len(tok) >= 3:
-                keywords.add(tok)
-
-    # 2. Query other channels in the same niche from Supabase (live or demo, never target channel)
     ch_rows = (
         supabase.table("channels")
-        .select("id, username, is_demo")
-        .eq("niche", niche_val)
+        .select("id, username, niche, is_demo")
         .neq("username", target)
-        .limit(15)
+        .limit(30)
         .execute()
     ).data
-
     if not ch_rows:
-        return [], "Chưa tìm được video tham khảo đủ tin cậy trong cùng ngách."
+        return [], "Chưa tìm được video tham khảo đủ tin cậy."
 
     ch_map = {c["id"]: c for c in ch_rows}
-    ch_ids = list(ch_map.keys())
-
     vids = (
         supabase.table("videos")
         .select(
             "id, channel_id, external_video_id, url, caption, published_at, "
             "view_count, like_count, comment_count, share_count, hashtags"
         )
-        .in_("channel_id", ch_ids)
+        .in_("channel_id", list(ch_map.keys()))
         .order("published_at", desc=True)
-        .limit(60)
+        .limit(100)
         .execute()
     ).data
-
     if not vids:
         return [], "Chưa tìm được video tham khảo đủ tin cậy."
 
-    # 3. Deduplicate & rank
     seen_ids: set[str] = set()
-    scored: list[tuple[float, dict[str, Any]]] = []
+    same_topic: list[tuple[float, dict[str, Any]]] = []
+    off_topic_craft: list[tuple[float, dict[str, Any]]] = []
+    rejected_count = 0
+
     for v in vids:
         ext_id = v.get("external_video_id")
         url = v.get("url")
         if not ext_id or not url or ext_id in seen_ids:
             continue
         seen_ids.add(ext_id)
-        rel = _keyword_overlap(v.get("caption") or "", keywords)
-        vpd = _views_per_day(v)
-        eng = _engagement_rate(v)
-        score = rel * 10.0 + min(vpd / 10000.0, 5.0) + eng * 20.0
-        scored.append((score, v))
+        ch_niche = ch_map.get(v.get("channel_id"), {}).get("niche", "")
+        rel = _relevance_score(v, keywords, target_niche, ch_niche)
+        if rel < CRAFT_ONLY_THRESHOLD:
+            rejected_count += 1
+            continue
 
-    scored.sort(key=lambda x: x[0], reverse=True)
-    top_vids = [v for _, v in scored[:limit]]
-    if not top_vids:
-        return [], "Chưa tìm được video tham khảo đủ tin cậy."
+        # Tie-breaker after passing relevance threshold
+        perf = min(_views_per_day(v) / 50000.0, 1.0) * 0.5 + min(_engagement_rate(v) * 5.0, 1.0) * 0.5
+        final_score = rel * 100.0 + perf * 10.0
 
-    distinct_channels = {ch_map[v["channel_id"]]["username"] for v in top_vids if v.get("channel_id") in ch_map}
+        if rel >= SAME_TOPIC_THRESHOLD:
+            same_topic.append((final_score, v))
+        else:
+            off_topic_craft.append((final_score, v))
+
+    same_topic.sort(key=lambda x: x[0], reverse=True)
+    off_topic_craft.sort(key=lambda x: x[0], reverse=True)
+
+    selected: list[tuple[str, dict[str, Any]]] = []
+    for _, v in same_topic[: max(4, limit - 2)]:
+        selected.append(("same_topic", v))
+    for _, v in off_topic_craft[:2]:
+        selected.append(("off_topic_craft", v))
+
+    if not selected:
+        return [], f"Chưa tìm được video tham khảo đủ tin cậy (đã loại {rejected_count} video lệch chủ đề)."
+
+    distinct_channels = {ch_map[v["channel_id"]]["username"] for _, v in selected if v.get("channel_id") in ch_map}
     label = "đang trend" if len(distinct_channels) >= 3 else "video tham khảo đang có tương tác tốt"
 
     refs: list[ReferenceVideoOut] = []
-    for v in top_vids:
+    for group, v in selected:
         ch = ch_map.get(v["channel_id"], {})
-        is_live = not bool(ch.get("is_demo", False))
         refs.append(
             ReferenceVideoOut(
                 external_video_id=v["external_video_id"],
@@ -128,14 +153,14 @@ def find_reference_videos(
                 comments=v.get("comment_count"),
                 shares=v.get("share_count"),
                 hashtags=v.get("hashtags") or [],
-                audio_title=v.get("audio_title"),
-                source_query=f"niche:{niche_val}",
-                data_label=label,
-                is_live=is_live,
+                audio_title=None,
+                source_query=f"relevance_first:{target_niche}",
+                reference_group=group,
+                data_label=label if group == "same_topic" else "ngoài chủ đề · học cách quay dựng",
+                is_live=not bool(ch.get("is_demo", False)),
             )
         )
 
-    # 4. Use Gemini strictly to explain & adapt the real found videos
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if api_key and refs:
         try:
@@ -147,22 +172,20 @@ def find_reference_videos(
                 "reference_videos": [
                     {
                         "external_video_id": r.external_video_id,
+                        "group": r.reference_group,
                         "channel": r.channel_username,
                         "caption": r.caption,
                         "views": r.views,
-                        "likes": r.likes,
                     }
                     for r in refs
                 ],
             }
             prompt = (
-                "Bạn là biên tập viên chiến lược TikTok. Dưới đây là các video tham khảo THẬT đã tìm được. "
-                "Tuyệt đối KHÔNG bịa thêm video, link hoặc số liệu. Với mỗi video trong `reference_videos`, hãy viết bằng tiếng Việt dễ hiểu:\n"
-                "- why_selected: vì sao video này được chọn cho kênh\n"
-                "- what_to_learn: điểm kênh người dùng nên học\n"
-                "- how_to_adapt: cách làm lại theo phong cách riêng, không sao chép nguyên xi\n"
-                "- opening_and_shots: kịch bản mở đầu và các cảnh quay cụ thể\n"
-                "Trả về JSON object có key 'items' là mảng các object gồm: external_video_id, why_selected, what_to_learn, how_to_adapt, opening_and_shots.\n"
+                "Bạn là biên tập viên chiến lược TikTok. Với mỗi video trong `reference_videos`:\n"
+                "- Nếu group == 'same_topic': giải thích vì sao hợp chủ đề kênh, điểm nên học, cách làm lại theo phong cách riêng và kịch bản mở đầu/cảnh quay.\n"
+                "- Nếu group == 'off_topic_craft': BẮT BUỘC nói rõ video này nằm ngoài mảng chính của kênh, chỉ nên học kỹ thuật quay/dựng/mở đầu/chuyển cảnh nào, "
+                "phần nào KHÔNG nên học theo vì lệch khán giả kênh, và cách áp dụng kỹ thuật đó vào một video đúng chủ đề của kênh.\n"
+                "Trả về JSON object có key 'items' gồm: external_video_id, why_selected, what_to_learn, how_to_adapt, opening_and_shots.\n"
                 f"Dữ liệu:\n{json.dumps(payload, ensure_ascii=False)}"
             )
             resp = call_gemini_with_retry(
@@ -190,5 +213,8 @@ def find_reference_videos(
         except Exception:
             pass
 
-    note = f"Tìm thấy {len(refs)} video tham khảo từ {len(distinct_channels)} kênh cùng ngách (loại trừ @{target})."
+    note = (
+        f"Đã chọn {len(refs)} video tham khảo (ưu tiên liên quan chủ đề trước lượt xem; "
+        f"đã loại {rejected_count} video lệch chủ đề)."
+    )
     return refs, note

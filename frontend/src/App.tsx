@@ -383,8 +383,16 @@ export default function App() {
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-2">
                               <span className="font-semibold text-[#F4F7FB]">@{rv.channel_username}</span>
-                              <span className="rounded-full bg-[#1266C5]/30 px-2.5 py-0.5 text-[11px] font-medium text-[#D7FF3F]">
-                                {rv.data_label}
+                              <span
+                                className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                                  rv.reference_group === 'off_topic_craft'
+                                    ? 'bg-amber-500/20 text-amber-300'
+                                    : 'bg-[#1266C5]/30 text-[#D7FF3F]'
+                                }`}
+                              >
+                                {rv.reference_group === 'off_topic_craft'
+                                  ? 'Ngoài chủ đề · Chỉ học cách quay dựng'
+                                  : `Cùng chủ đề · ${rv.data_label}`}
                               </span>
                             </div>
                             {rv.caption && (
