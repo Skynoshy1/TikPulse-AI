@@ -367,7 +367,7 @@ def _build_report_for_job(job_id: UUID) -> AnalysisReport:
     # Fetch up to 15 analyzed videos with transcript status
     vids_res = (
         supabase.table("videos")
-        .select("id, external_video_id, url, caption, published_at, view_count, like_count, raw_metadata")
+        .select("id, external_video_id, url, caption, published_at, view_count, like_count")
         .eq("channel_id", ch["id"])
         .order("published_at", desc=True)
         .limit(15)
@@ -391,8 +391,7 @@ def _build_report_for_job(job_id: UUID) -> AnalysisReport:
     }
     analyzed_videos = []
     for v in vids_res:
-        raw_meta = v.get("raw_metadata") or {}
-        thumb = raw_meta.get("thumbnail") if isinstance(raw_meta, dict) else None
+        thumb = None
         t_status = tr_map.get(v["id"])
         analyzed_videos.append(
             AnalyzedVideoOut(
