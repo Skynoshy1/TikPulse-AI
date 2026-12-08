@@ -77,7 +77,7 @@ def find_reference_videos(
         supabase.table("videos")
         .select(
             "id, channel_id, external_video_id, url, caption, published_at, "
-            "view_count, like_count, comment_count, share_count, hashtags, audio_title"
+            "view_count, like_count, comment_count, share_count, hashtags"
         )
         .in_("channel_id", ch_ids)
         .order("published_at", desc=True)
