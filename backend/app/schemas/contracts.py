@@ -153,6 +153,7 @@ class TrendFitResult(BaseModel):
     trend_id: UUID
     trend_name: str
     trend_type: str | None = None
+    source_url: str | None = None
     trend_score: float
     trend_fit_score: float = Field(ge=0.0, le=1.0)
     opportunity_score: float = Field(ge=0.0)

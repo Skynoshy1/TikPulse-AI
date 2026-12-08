@@ -33,6 +33,7 @@ export interface TrendFitResult {
   trend_id: string;
   trend_name: string;
   trend_type?: string | null;
+  source_url?: string | null;
   trend_score: number;
   trend_fit_score: number;
   opportunity_score: number;

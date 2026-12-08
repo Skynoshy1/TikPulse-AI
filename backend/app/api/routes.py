@@ -258,7 +258,7 @@ def _build_report_for_job(job_id: UUID) -> AnalysisReport:
 
     trend_entities = (
         supabase.table("trend_entities")
-        .select("id, type, name, embedding")
+        .select("id, type, name, source_url, embedding")
         .eq("niche", niche.value)
         .limit(50)
         .execute()
@@ -294,6 +294,7 @@ def _build_report_for_job(job_id: UUID) -> AnalysisReport:
             trend_embedding=_parse_vec(te.get("embedding")),
             pillar_embeddings=pillar_embs,
         )
+        fit_res.source_url = te.get("source_url")
         fit_res.trend_type = te["type"]
         fit_res.lifecycle_label = LIFECYCLE_VI_LABELS.get(sc["lifecycle_stage"], sc["lifecycle_stage"])
         if fit_res.is_anti_trend:

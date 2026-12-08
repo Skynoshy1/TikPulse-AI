@@ -447,6 +447,18 @@ export default function App() {
                         <strong className="text-amber-300">Lưu ý:</strong>{' '}
                         {t.caution_note || 'Chưa đủ dữ liệu để gợi ý cách triển khai'}
                       </div>
+                      {t.source_url && (
+                        <div className="mt-3 flex justify-end">
+                          <a
+                            href={t.source_url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-[#1266C5]/30 px-3 py-1.5 text-xs font-semibold text-[#D7FF3F] transition hover:bg-[#1266C5]/50"
+                          >
+                            Xem video gốc đang trend →
+                          </a>
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
