@@ -11,6 +11,7 @@ from app.ideation.trend_briefs import enrich_trends_with_briefs
 from app.matching.scorer import score_trend_fit
 from app.reports.exporter import render_markdown_report
 from app.workers.pipeline import run_live_analysis_pipeline
+from app.collectors.reference_finder import find_reference_videos
 from app.media.screenshot import get_cached_profile_screenshot
 from app.schemas.contracts import (
     AnalysisCreateRequest,
@@ -318,6 +319,7 @@ def _build_report_for_job(job_id: UUID) -> AnalysisReport:
     ).data
     sample_captions = [r["caption"] for r in sample_caps_res if r.get("caption")]
     enrich_trends_with_briefs(best_trends[:5], dna, sample_captions=sample_captions)
+    ref_videos, ref_note = find_reference_videos(dna, sample_captions=sample_captions, limit=5)
     anti_trends = sorted([r for r in fit_results if r.is_anti_trend], key=lambda r: r.trend_score, reverse=True)[:10]
 
     ideas, _, ideation_meta = generate_grounded_ideas_with_meta(
@@ -447,6 +449,8 @@ def _build_report_for_job(job_id: UUID) -> AnalysisReport:
         ),
         analyzed_videos=analyzed_videos,
         profile_screenshot=get_cached_profile_screenshot(ch["username"]),
+        reference_videos=ref_videos,
+        reference_discovery_note=ref_note,
     )
 
 

@@ -107,12 +107,36 @@ export interface AnalysisReport {
   } | null;
   growth_disclaimer?: string | null;
   analyzed_videos?: AnalyzedVideoOut[];
+  reference_videos?: ReferenceVideoOut[];
+  reference_discovery_note?: string | null;
   profile_screenshot?: {
     status: string;
     image_url?: string | null;
     captured_at?: string | null;
     message?: string | null;
   } | null;
+}
+
+export interface ReferenceVideoOut {
+  external_video_id: string;
+  url: string;
+  channel_username: string;
+  caption: string | null;
+  thumbnail_url: string | null;
+  published_at: string | null;
+  views: number | null;
+  likes: number | null;
+  comments: number | null;
+  shares: number | null;
+  hashtags: string[];
+  audio_title: string | null;
+  source_query: string;
+  data_label: string;
+  is_live: boolean;
+  why_selected: string;
+  what_to_learn: string;
+  how_to_adapt: string;
+  opening_and_shots: string;
 }
 
 export interface AnalyzedVideoOut {

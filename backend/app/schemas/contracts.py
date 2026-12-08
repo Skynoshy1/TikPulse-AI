@@ -223,6 +223,28 @@ class ProfileScreenshotOut(BaseModel):
     message: str | None = None
 
 
+class ReferenceVideoOut(BaseModel):
+    external_video_id: str
+    url: str
+    channel_username: str
+    caption: str | None = None
+    thumbnail_url: str | None = None
+    published_at: datetime | None = None
+    views: int | None = None
+    likes: int | None = None
+    comments: int | None = None
+    shares: int | None = None
+    hashtags: list[str] = Field(default_factory=list)
+    audio_title: str | None = None
+    source_query: str
+    data_label: str = "video tham khảo đang có tương tác tốt"
+    is_live: bool = True
+    why_selected: str = ""
+    what_to_learn: str = ""
+    how_to_adapt: str = ""
+    opening_and_shots: str = ""
+
+
 class AnalysisReport(BaseModel):
     job_id: UUID
     channel: ChannelSnapshot
@@ -241,3 +263,5 @@ class AnalysisReport(BaseModel):
     growth_disclaimer: str | None = None
     analyzed_videos: list[AnalyzedVideoOut] = Field(default_factory=list)
     profile_screenshot: ProfileScreenshotOut | None = None
+    reference_videos: list[ReferenceVideoOut] = Field(default_factory=list)
+    reference_discovery_note: str | None = None

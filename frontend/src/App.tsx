@@ -348,6 +348,101 @@ export default function App() {
               </div>
             </section>
 
+            {/* 1.5 Real Reference Videos */}
+            <section className="rounded-2xl border border-[#1266C5]/40 bg-[#10233F] p-6">
+              <div className="mb-4">
+                <h2 className="text-xl font-bold text-[#F4F7FB]">Video tham khảo thực tế</h2>
+                <p className="text-xs text-[#F4F7FB]/70">
+                  {report.reference_discovery_note || 'Tìm tự động từ các kênh công khai cùng ngách (loại trừ kênh của bạn).'}
+                </p>
+              </div>
+              {(!report.reference_videos || report.reference_videos.length === 0) ? (
+                <p className="text-sm text-[#F4F7FB]/75">
+                  Chưa tìm được video tham khảo đủ tin cậy.
+                </p>
+              ) : (
+                <div className="space-y-4">
+                  {report.reference_videos.map((rv, idx) => (
+                    <div
+                      key={rv.external_video_id}
+                      className="rounded-xl border border-[#1266C5]/30 bg-[#071A3A] p-4"
+                    >
+                      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
+                        <div className="flex items-start gap-3">
+                          {rv.thumbnail_url ? (
+                            <img
+                              src={rv.thumbnail_url}
+                              alt={rv.caption || rv.external_video_id}
+                              className="h-20 w-16 shrink-0 rounded-lg bg-[#10233F] object-cover"
+                            />
+                          ) : (
+                            <div className="flex h-20 w-16 shrink-0 items-center justify-center rounded-lg bg-[#10233F] text-xs font-bold text-[#D7FF3F]">
+                              #{idx + 1}
+                            </div>
+                          )}
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-semibold text-[#F4F7FB]">@{rv.channel_username}</span>
+                              <span className="rounded-full bg-[#1266C5]/30 px-2.5 py-0.5 text-[11px] font-medium text-[#D7FF3F]">
+                                {rv.data_label}
+                              </span>
+                            </div>
+                            {rv.caption && (
+                              <p className="mt-1 line-clamp-2 text-xs text-[#F4F7FB]/80">{rv.caption}</p>
+                            )}
+                            <div className="mt-1.5 flex flex-wrap gap-3 text-[11px] text-[#F4F7FB]/60">
+                              {rv.published_at && (
+                                <span>{new Date(rv.published_at).toLocaleDateString('vi-VN')}</span>
+                              )}
+                              {rv.views != null && <span>{rv.views.toLocaleString('vi-VN')} lượt xem</span>}
+                              {rv.likes != null && <span>{rv.likes.toLocaleString('vi-VN')} thích</span>}
+                            </div>
+                          </div>
+                        </div>
+                        <a
+                          href={rv.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="shrink-0 rounded-lg bg-[#D7FF3F] px-3 py-1.5 text-xs font-bold text-[#071A3A] transition hover:brightness-95"
+                        >
+                          Mở video gốc trên TikTok →
+                        </a>
+                      </div>
+
+                      {(rv.why_selected || rv.what_to_learn || rv.how_to_adapt || rv.opening_and_shots) && (
+                        <div className="mt-4 grid gap-3 border-t border-[#1266C5]/20 pt-3 text-xs sm:grid-cols-2">
+                          {rv.why_selected && (
+                            <div>
+                              <p className="font-semibold text-[#D7FF3F]">VÌ SAO VIDEO NÀY ĐƯỢC CHỌN</p>
+                              <p className="mt-1 text-[#F4F7FB]/85">{rv.why_selected}</p>
+                            </div>
+                          )}
+                          {rv.what_to_learn && (
+                            <div>
+                              <p className="font-semibold text-[#D7FF3F]">ĐIỂM KÊNH NÊN HỌC</p>
+                              <p className="mt-1 text-[#F4F7FB]/85">{rv.what_to_learn}</p>
+                            </div>
+                          )}
+                          {rv.how_to_adapt && (
+                            <div>
+                              <p className="font-semibold text-[#D7FF3F]">CÁCH LÀM LẠI THEO PHONG CÁCH RIÊNG</p>
+                              <p className="mt-1 text-[#F4F7FB]/85">{rv.how_to_adapt}</p>
+                            </div>
+                          )}
+                          {rv.opening_and_shots && (
+                            <div>
+                              <p className="font-semibold text-[#D7FF3F]">KỊCH BẢN MỞ ĐẦU &amp; CẢNH QUAY</p>
+                              <p className="mt-1 text-[#F4F7FB]/85">{rv.opening_and_shots}</p>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+
             {/* 2. Trend & Music Ranking */}
             <section className="rounded-2xl border border-[#1266C5]/40 bg-[#10233F] p-6">
               <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
