@@ -11,7 +11,7 @@ from google.genai import types
 
 from app.collectors.ytdlp_collector import YtdlpAdapter
 from app.core.supabase_client import supabase
-from app.dna.embedder import encode_texts
+from app.dna.embedder import get_embedding_model
 from app.ideation.engine import GEMINI_MODEL, call_gemini_with_retry
 from app.media.thumbnails import get_video_thumbnail
 from app.schemas.contracts import ChannelDNA, Niche, ReferenceVideoOut
@@ -262,7 +262,8 @@ def find_reference_videos(
     off_topic_craft: list[tuple[float, dict[str, Any]]] = []
 
     if candidates_vids:
-        ch_embs = np.array(encode_texts(channel_texts), dtype=np.float32)
+        emb_model = get_embedding_model()
+        ch_embs = np.array(emb_model.encode(channel_texts, normalize_embeddings=True), dtype=np.float32)
         ch_centroid = ch_embs.mean(axis=0)
         ch_norm = np.linalg.norm(ch_centroid)
         if ch_norm > 0:
@@ -272,7 +273,7 @@ def find_reference_videos(
             f"{v.get('caption') or ''} {' '.join(v.get('hashtags') or [])}".strip()
             for v in candidates_vids
         ]
-        cand_embs = np.array(encode_texts(cand_texts), dtype=np.float32)
+        cand_embs = np.array(emb_model.encode(cand_texts, normalize_embeddings=True), dtype=np.float32)
 
         for v, emb in zip(candidates_vids, cand_embs):
             e_norm = np.linalg.norm(emb)
