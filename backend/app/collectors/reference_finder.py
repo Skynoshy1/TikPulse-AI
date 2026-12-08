@@ -5,18 +5,21 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Sequence
 
 import httpx
+import numpy as np
 from google import genai
 from google.genai import types
 
 from app.collectors.ytdlp_collector import YtdlpAdapter
 from app.core.supabase_client import supabase
+from app.dna.embedder import encode_texts
 from app.ideation.engine import GEMINI_MODEL, call_gemini_with_retry
 from app.media.thumbnails import get_video_thumbnail
 from app.schemas.contracts import ChannelDNA, Niche, ReferenceVideoOut
 
-SAME_TOPIC_THRESHOLD = 0.35
-CRAFT_ONLY_THRESHOLD = 0.10
+SAME_TOPIC_THRESHOLD = 0.48
+CRAFT_ONLY_THRESHOLD = 0.34
 MAX_VIDEO_AGE_DAYS = 180
+MAX_PER_SOURCE_CHANNEL = 2
 
 REFERENCE_CHANNELS_BY_NICHE: dict[str, list[str]] = {
     "tech_ai": ["mrwhosetheboss", "linustech", "openai"],
@@ -225,8 +228,7 @@ def find_reference_videos(
         return [], "Chưa tìm được video tham khảo đủ tin cậy."
 
     seen_ids: set[str] = set()
-    same_topic: list[tuple[float, dict[str, Any]]] = []
-    off_topic_craft: list[tuple[float, dict[str, Any]]] = []
+    candidates_vids: list[dict[str, Any]] = []
     rejected_count = 0
     now_utc = datetime.now(timezone.utc)
 
@@ -246,29 +248,69 @@ def find_reference_videos(
                     continue
             except Exception:
                 pass
-
-        ch_niche = ch_map.get(v.get("channel_id"), {}).get("niche", "")
-        rel = _relevance_score(v, keywords, target_niche, ch_niche)
-        if rel < CRAFT_ONLY_THRESHOLD:
+        if not (v.get("caption") or "").strip():
             rejected_count += 1
             continue
+        candidates_vids.append(v)
 
-        perf = min(_views_per_day(v) / 50000.0, 1.0) * 0.5 + min(_engagement_rate(v) * 5.0, 1.0) * 0.5
-        final_score = rel * 100.0 + perf * 10.0
+    # Compute BGE-M3 semantic similarity between this specific channel's content and each candidate video
+    channel_texts = [p.label for p in dna.pillars] + list(sample_captions or [])[:6]
+    if not channel_texts:
+        channel_texts = [target_niche]
 
-        if rel >= SAME_TOPIC_THRESHOLD:
-            same_topic.append((final_score, v))
-        else:
-            off_topic_craft.append((final_score, v))
+    same_topic: list[tuple[float, dict[str, Any]]] = []
+    off_topic_craft: list[tuple[float, dict[str, Any]]] = []
+
+    if candidates_vids:
+        ch_embs = np.array(encode_texts(channel_texts), dtype=np.float32)
+        ch_centroid = ch_embs.mean(axis=0)
+        ch_norm = np.linalg.norm(ch_centroid)
+        if ch_norm > 0:
+            ch_centroid = ch_centroid / ch_norm
+
+        cand_texts = [
+            f"{v.get('caption') or ''} {' '.join(v.get('hashtags') or [])}".strip()
+            for v in candidates_vids
+        ]
+        cand_embs = np.array(encode_texts(cand_texts), dtype=np.float32)
+
+        for v, emb in zip(candidates_vids, cand_embs):
+            e_norm = np.linalg.norm(emb)
+            sim = float(np.dot(emb / e_norm, ch_centroid)) if e_norm > 0 else 0.0
+            if sim < CRAFT_ONLY_THRESHOLD:
+                rejected_count += 1
+                continue
+
+            perf = min(_views_per_day(v) / 50000.0, 1.0) * 0.5 + min(_engagement_rate(v) * 5.0, 1.0) * 0.5
+            final_score = sim * 100.0 + perf * 5.0
+
+            if sim >= SAME_TOPIC_THRESHOLD:
+                same_topic.append((final_score, v))
+            else:
+                off_topic_craft.append((final_score, v))
 
     same_topic.sort(key=lambda x: x[0], reverse=True)
     off_topic_craft.sort(key=lambda x: x[0], reverse=True)
 
     selected: list[tuple[str, dict[str, Any]]] = []
-    for _, v in same_topic[: max(4, limit - 2)]:
+    per_ch_count: dict[str, int] = {}
+    for _, v in same_topic:
+        ch_u = ch_map.get(v.get("channel_id"), {}).get("username", "")
+        if per_ch_count.get(ch_u, 0) >= MAX_PER_SOURCE_CHANNEL:
+            continue
         selected.append(("same_topic", v))
-    for _, v in off_topic_craft[:2]:
+        per_ch_count[ch_u] = per_ch_count.get(ch_u, 0) + 1
+        if len(selected) >= max(4, limit - 2):
+            break
+
+    for _, v in off_topic_craft:
+        ch_u = ch_map.get(v.get("channel_id"), {}).get("username", "")
+        if per_ch_count.get(ch_u, 0) >= MAX_PER_SOURCE_CHANNEL:
+            continue
         selected.append(("off_topic_craft", v))
+        per_ch_count[ch_u] = per_ch_count.get(ch_u, 0) + 1
+        if len(selected) >= limit:
+            break
 
     if not selected:
         return [], f"Chưa tìm được video tham khảo đủ tin cậy (đã loại {rejected_count} video lệch chủ đề/quá cũ)."
