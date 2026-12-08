@@ -10,8 +10,20 @@ from app.core.supabase_client import supabase
 from app.ideation.engine import GEMINI_MODEL, call_gemini_with_retry
 from app.schemas.contracts import ChannelDNA, ReferenceVideoOut
 
-SAME_TOPIC_THRESHOLD = 0.25
+SAME_TOPIC_THRESHOLD = 0.35
 CRAFT_ONLY_THRESHOLD = 0.10
+
+
+def _fetch_thumbnail_oembed(url: str) -> str | None:
+    try:
+        import httpx
+        r = httpx.get(f"https://www.tiktok.com/oembed?url={url}", timeout=3.0)
+        if r.status_code == 200:
+            thumb = r.json().get("thumbnail_url")
+            return thumb if thumb else None
+    except Exception:
+        pass
+    return None
 
 
 def _engagement_rate(v: dict[str, Any]) -> float:
@@ -146,7 +158,7 @@ def find_reference_videos(
                 url=v["url"],
                 channel_username=ch.get("username", "unknown"),
                 caption=(v.get("caption") or "")[:140] or None,
-                thumbnail_url=None,
+                thumbnail_url=_fetch_thumbnail_oembed(v["url"]),
                 published_at=v.get("published_at"),
                 views=v.get("view_count"),
                 likes=v.get("like_count"),
