@@ -116,7 +116,25 @@ def _refresh_reference_channels(target: str, target_niche: str) -> dict[str, Any
                 "collected_at": now_iso,
             })
         if rows:
-            supabase.table("videos").upsert(rows, on_conflict="external_video_id").execute()
+            ext_ids = [r["external_video_id"] for r in rows]
+            existing = (
+                supabase.table("videos")
+                .select("id, external_video_id")
+                .eq("channel_id", ch_id)
+                .in_("external_video_id", ext_ids)
+                .execute()
+            ).data
+            existing_map = {e["external_video_id"]: e["id"] for e in existing}
+            new_rows = [r for r in rows if r["external_video_id"] not in existing_map]
+            if new_rows:
+                supabase.table("videos").insert(new_rows).execute()
+            for r in rows:
+                if r["external_video_id"] in existing_map:
+                    supabase.table("videos").update({
+                        "view_count": r["view_count"],
+                        "like_count": r["like_count"],
+                        "collected_at": r["collected_at"],
+                    }).eq("id", existing_map[r["external_video_id"]]).execute()
 
     return stats
 
