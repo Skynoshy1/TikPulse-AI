@@ -307,7 +307,16 @@ def _build_report_for_job(job_id: UUID) -> AnalysisReport:
         fit_results.append(fit_res)
 
     best_trends = sorted([r for r in fit_results if not r.is_anti_trend], key=lambda r: r.opportunity_score, reverse=True)[:10]
-    enrich_trends_with_briefs(best_trends[:5], dna)
+    sample_caps_res = (
+        supabase.table("videos")
+        .select("caption")
+        .eq("channel_id", ch["id"])
+        .order("published_at", desc=True)
+        .limit(6)
+        .execute()
+    ).data
+    sample_captions = [r["caption"] for r in sample_caps_res if r.get("caption")]
+    enrich_trends_with_briefs(best_trends[:5], dna, sample_captions=sample_captions)
     anti_trends = sorted([r for r in fit_results if r.is_anti_trend], key=lambda r: r.trend_score, reverse=True)[:10]
 
     ideas, _, ideation_meta = generate_grounded_ideas_with_meta(

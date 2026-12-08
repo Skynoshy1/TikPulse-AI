@@ -14,6 +14,7 @@ FALLBACK_MSG = "Chưa đủ dữ liệu để gợi ý cách triển khai"
 def enrich_trends_with_briefs(
     trends: Sequence[TrendFitResult],
     dna: ChannelDNA,
+    sample_captions: Sequence[str] | None = None,
 ) -> None:
     """Populate 6-part Vietnamese consumer briefs on top trends using Gemini (or honest fallback)."""
     if not trends:
@@ -27,17 +28,22 @@ def enrich_trends_with_briefs(
                 "channel": dna.channel_username,
                 "pillars": [p.label for p in dna.pillars],
                 "tone": dna.voice_profile.tone or "gần gũi, chân thực",
+                "sample_channel_videos": list(sample_captions or [])[:6],
                 "trends": [
                     {"trend_id": str(t.trend_id), "raw_name": t.trend_name, "type": t.trend_type or "topic"}
                     for t in trends
                 ],
             }
             prompt = (
-                "Bạn là biên tập viên chiến lược TikTok. Với mỗi trend trong danh sách, hãy viết phân tích ngắn gọn bằng tiếng Việt "
-                "dành cho người dùng phổ thông (không dùng thuật ngữ kỹ thuật, không lặp lại nguyên văn caption dài, không viết câu chung chung). "
+                "Bạn là biên tập viên chiến lược TikTok. Trước tiên hãy đọc kỹ `sample_channel_videos` và `pillars` để xác định đúng "
+                "chủ đề cốt lõi thực sự của kênh và tuýp người xem của kênh đó (ví dụ: vlog team GenZ, review công nghệ, chia sẻ mẹo đời sống, v.v.). "
+                "KHÔNG được gán ghép máy móc bối cảnh gốc của trend (như tiệm bánh, quán cà phê) nếu kênh không làm về chủ đề đó; "
+                "thay vào đó hãy chuyển thể *cách chơi / cấu trúc* của trend sang đúng chủ đề và tuýp khán giả của kênh.\n"
                 "Trả về JSON object có key 'briefs' là mảng các object gồm: "
-                "trend_id, short_title (tên ngắn gọn <= 10 từ), what_it_is (1 câu), why_it_fits (liên hệ trực tiếp chủ đề/phong cách kênh), "
-                "how_to_film (mở đầu, cảnh quay, kết thúc), highlight_tip (1 chi tiết tạo khác biệt), caution_note (điều cần tránh).\n"
+                "trend_id, short_title (tên ngắn gọn <= 10 từ), what_it_is (1 câu), "
+                "why_it_fits (giải thích vì sao hợp với chủ đề riêng & tuýp người xem của kênh), "
+                "how_to_film (cách quay cụ thể theo đúng chủ đề của kênh: mở đầu, cảnh quay, kết thúc), "
+                "highlight_tip (1 chi tiết tạo khác biệt), caution_note (điều cần tránh).\n"
                 f"Dữ liệu:\n{json.dumps(payload, ensure_ascii=False)}"
             )
             resp = call_gemini_with_retry(
