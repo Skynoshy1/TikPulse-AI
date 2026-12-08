@@ -210,6 +210,7 @@ class AnalyzedVideoOut(BaseModel):
     caption: str | None = None
     thumbnail_url: str | None = None
     published_at: datetime | None = None
+    collected_at: datetime | None = None
     views: int | None = None
     likes: int | None = None
     transcription_status: str | None = None
@@ -230,6 +231,7 @@ class ReferenceVideoOut(BaseModel):
     caption: str | None = None
     thumbnail_url: str | None = None
     published_at: datetime | None = None
+    collected_at: datetime | None = None
     views: int | None = None
     likes: int | None = None
     comments: int | None = None

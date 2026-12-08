@@ -1,22 +1,31 @@
+import asyncio
 import json
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Sequence
 
+import httpx
 from google import genai
 from google.genai import types
 
+from app.collectors.ytdlp_collector import YtdlpAdapter
 from app.core.supabase_client import supabase
 from app.ideation.engine import GEMINI_MODEL, call_gemini_with_retry
-from app.schemas.contracts import ChannelDNA, ReferenceVideoOut
+from app.schemas.contracts import ChannelDNA, Niche, ReferenceVideoOut
 
 SAME_TOPIC_THRESHOLD = 0.35
 CRAFT_ONLY_THRESHOLD = 0.10
+MAX_VIDEO_AGE_DAYS = 180
+
+REFERENCE_CHANNELS_BY_NICHE: dict[str, list[str]] = {
+    "tech_ai": ["mrwhosetheboss", "linustech", "openai"],
+    "lifestyle_review": ["vtv24news", "ckg.sangtraan", "khoailangthang"],
+    "education_skills": ["ielts.fighter", "duolingo", "bbcnews"],
+}
 
 
 def _fetch_thumbnail_oembed(url: str) -> str | None:
     try:
-        import httpx
         r = httpx.get(f"https://www.tiktok.com/oembed?url={url}", timeout=3.0)
         if r.status_code == 200:
             thumb = r.json().get("thumbnail_url")
@@ -24,6 +33,92 @@ def _fetch_thumbnail_oembed(url: str) -> str | None:
     except Exception:
         pass
     return None
+
+
+def _refresh_reference_channels(target: str, target_niche: str) -> dict[str, Any]:
+    """Fetch latest metadata-only videos (no download, no ASR) from public reference channels."""
+    candidates = list(REFERENCE_CHANNELS_BY_NICHE.get(target_niche, []))
+    if target_niche == "lifestyle_review":
+        candidates.extend(REFERENCE_CHANNELS_BY_NICHE["tech_ai"][:2])
+    candidates = [u for u in dict.fromkeys(candidates) if u.lower() != target][:3]
+
+    stats: dict[str, Any] = {
+        "refreshed_channels": 0,
+        "fetched_videos": 0,
+        "failed_channels": [],
+    }
+    if not candidates:
+        return stats
+
+    adapter = YtdlpAdapter(niche=Niche(target_niche) if target_niche in ("tech_ai", "lifestyle_review", "education_skills") else Niche.LIFESTYLE_REVIEW)
+    now_iso = datetime.now(timezone.utc).isoformat()
+
+    async def _fetch_all():
+        results = []
+        for u in candidates:
+            try:
+                vids = await adapter.list_videos(u, limit=5)
+                results.append((u, vids, None))
+            except Exception as exc:
+                results.append((u, [], f"{type(exc).__name__}: {str(exc)[:100]}"))
+        return results
+
+    try:
+        loop = asyncio.get_event_loop()
+        if loop.is_running():
+            import concurrent.futures
+            with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+                res_list = pool.submit(lambda: asyncio.run(_fetch_all())).result(timeout=45)
+        else:
+            res_list = loop.run_until_complete(_fetch_all())
+    except Exception:
+        res_list = asyncio.run(_fetch_all())
+
+    for u, vids, err in res_list:
+        if err:
+            stats["failed_channels"].append({"username": u, "error": err})
+            continue
+        if not vids:
+            stats["failed_channels"].append({"username": u, "error": "empty_video_list"})
+            continue
+        stats["refreshed_channels"] += 1
+        stats["fetched_videos"] += len(vids)
+
+        ch_res = supabase.table("channels").select("id").eq("username", u).limit(1).execute().data
+        if ch_res:
+            ch_id = ch_res[0]["id"]
+            supabase.table("channels").update({"last_collected_at": now_iso}).eq("id", ch_id).execute()
+        else:
+            ins = supabase.table("channels").insert({
+                "username": u,
+                "display_name": u,
+                "niche": target_niche,
+                "source": "yt_dlp_reference_pool",
+                "is_demo": False,
+                "last_collected_at": now_iso,
+            }).execute().data
+            ch_id = ins[0]["id"]
+
+        rows = []
+        for v in vids:
+            rows.append({
+                "channel_id": ch_id,
+                "external_video_id": v.external_video_id,
+                "url": v.url,
+                "caption": v.caption,
+                "hashtags": v.hashtags,
+                "published_at": v.published_at.isoformat() if v.published_at else now_iso,
+                "view_count": v.view_count,
+                "like_count": v.like_count,
+                "comment_count": v.comment_count,
+                "share_count": v.share_count,
+                "source": "yt_dlp_reference_pool",
+                "collected_at": now_iso,
+            })
+        if rows:
+            supabase.table("videos").upsert(rows, on_conflict="channel_id,external_video_id").execute()
+
+    return stats
 
 
 def _engagement_rate(v: dict[str, Any]) -> float:
@@ -59,7 +154,6 @@ def _topic_keywords(dna: ChannelDNA, sample_captions: Sequence[str] | None) -> s
         for tok in cap.lower().replace("#", " ").split():
             if len(tok) >= 4:
                 kws.add(tok)
-    # Add tech/review keywords if channel is tech/review oriented
     if any(w in " ".join(kws) for w in ("tech", "công nghệ", "review", "điện thoại", "laptop", "ai", "schannel")):
         kws.update({"tech", "phone", "iphone", "samsung", "laptop", "camera", "review", "unbox", "gadget", "ai", "công nghệ", "điện thoại"})
     return kws
@@ -70,7 +164,7 @@ def _relevance_score(v: dict[str, Any], keywords: set[str], target_niche: str, c
     hits = sum(1 for kw in keywords if kw in text)
     kw_score = min(1.0, hits / 3.0)
     niche_bonus = 0.15 if ch_niche == target_niche else 0.0
-    return round(min(1.0, kw_score * 0.75 + niche_bonus), 4)
+    return round(min(1.0, kw_score * 0.85 + niche_bonus), 4)
 
 
 def find_reference_videos(
@@ -78,10 +172,13 @@ def find_reference_videos(
     sample_captions: Sequence[str] | None = None,
     limit: int = 6,
 ) -> tuple[list[ReferenceVideoOut], str]:
-    """Find real TikTok reference videos prioritized by topic relevance first, then engagement."""
+    """Refresh reference pool (metadata-only) if stale, then rank by topic relevance first."""
     target = dna.channel_username.strip().lstrip("@").lower()
     target_niche = dna.niche.value if hasattr(dna.niche, "value") else str(dna.niche)
     keywords = _topic_keywords(dna, sample_captions)
+
+    # Refresh live reference channels (metadata-only, no video download, no ASR)
+    refresh_stats = _refresh_reference_channels(target, target_niche)
 
     ch_rows = (
         supabase.table("channels")
@@ -97,11 +194,11 @@ def find_reference_videos(
     vids = (
         supabase.table("videos")
         .select(
-            "id, channel_id, external_video_id, url, caption, published_at, "
+            "id, channel_id, external_video_id, url, caption, published_at, collected_at, "
             "view_count, like_count, comment_count, share_count, hashtags"
         )
         .in_("channel_id", list(ch_map.keys()))
-        .order("published_at", desc=True)
+        .order("collected_at", desc=True)
         .limit(100)
         .execute()
     ).data
@@ -112,6 +209,7 @@ def find_reference_videos(
     same_topic: list[tuple[float, dict[str, Any]]] = []
     off_topic_craft: list[tuple[float, dict[str, Any]]] = []
     rejected_count = 0
+    now_utc = datetime.now(timezone.utc)
 
     for v in vids:
         ext_id = v.get("external_video_id")
@@ -119,13 +217,23 @@ def find_reference_videos(
         if not ext_id or not url or ext_id in seen_ids:
             continue
         seen_ids.add(ext_id)
+
+        pub = v.get("published_at")
+        if pub:
+            try:
+                dt = datetime.fromisoformat(str(pub).replace("Z", "+00:00"))
+                if (now_utc - dt) > timedelta(days=MAX_VIDEO_AGE_DAYS):
+                    rejected_count += 1
+                    continue
+            except Exception:
+                pass
+
         ch_niche = ch_map.get(v.get("channel_id"), {}).get("niche", "")
         rel = _relevance_score(v, keywords, target_niche, ch_niche)
         if rel < CRAFT_ONLY_THRESHOLD:
             rejected_count += 1
             continue
 
-        # Tie-breaker after passing relevance threshold
         perf = min(_views_per_day(v) / 50000.0, 1.0) * 0.5 + min(_engagement_rate(v) * 5.0, 1.0) * 0.5
         final_score = rel * 100.0 + perf * 10.0
 
@@ -144,7 +252,7 @@ def find_reference_videos(
         selected.append(("off_topic_craft", v))
 
     if not selected:
-        return [], f"Chưa tìm được video tham khảo đủ tin cậy (đã loại {rejected_count} video lệch chủ đề)."
+        return [], f"Chưa tìm được video tham khảo đủ tin cậy (đã loại {rejected_count} video lệch chủ đề/quá cũ)."
 
     distinct_channels = {ch_map[v["channel_id"]]["username"] for _, v in selected if v.get("channel_id") in ch_map}
     label = "đang trend" if len(distinct_channels) >= 3 else "video tham khảo đang có tương tác tốt"
@@ -160,6 +268,7 @@ def find_reference_videos(
                 caption=(v.get("caption") or "")[:140] or None,
                 thumbnail_url=_fetch_thumbnail_oembed(v["url"]),
                 published_at=v.get("published_at"),
+                collected_at=v.get("collected_at"),
                 views=v.get("view_count"),
                 likes=v.get("like_count"),
                 comments=v.get("comment_count"),
@@ -226,7 +335,10 @@ def find_reference_videos(
             pass
 
     note = (
-        f"Đã chọn {len(refs)} video tham khảo (ưu tiên liên quan chủ đề trước lượt xem; "
-        f"đã loại {rejected_count} video lệch chủ đề)."
+        f"Đã làm mới {refresh_stats['refreshed_channels']} kênh ({refresh_stats['fetched_videos']} video mới), "
+        f"chọn {len(refs)} video tham khảo và loại {rejected_count} video lệch chủ đề/quá cũ."
     )
+    if refresh_stats["failed_channels"]:
+        failed_names = ", ".join(f"@{f['username']}" for f in refresh_stats["failed_channels"])
+        note += f" (Không lấy được: {failed_names})."
     return refs, note
