@@ -140,6 +140,7 @@ class YtdlpAdapter:
                     external_video_id=str(entry.get("id") or ""),
                     source="yt_dlp",
                     url=entry.get("webpage_url") or entry.get("url"),
+                    thumbnail_url=entry.get("thumbnail"),
                     caption=caption,
                     hashtags=_extract_hashtags(caption),
                     audio_id=str(audio_id) if audio_id else None,

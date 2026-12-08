@@ -11,6 +11,7 @@ from google.genai import types
 from app.collectors.ytdlp_collector import YtdlpAdapter
 from app.core.supabase_client import supabase
 from app.ideation.engine import GEMINI_MODEL, call_gemini_with_retry
+from app.media.thumbnails import get_video_thumbnail
 from app.schemas.contracts import ChannelDNA, Niche, ReferenceVideoOut
 
 SAME_TOPIC_THRESHOLD = 0.35
@@ -284,7 +285,7 @@ def find_reference_videos(
                 url=v["url"],
                 channel_username=ch.get("username", "unknown"),
                 caption=(v.get("caption") or "")[:140] or None,
-                thumbnail_url=_fetch_thumbnail_oembed(v["url"]),
+                thumbnail_url=get_video_thumbnail(v["url"]),
                 published_at=v.get("published_at"),
                 collected_at=v.get("collected_at"),
                 views=v.get("view_count"),

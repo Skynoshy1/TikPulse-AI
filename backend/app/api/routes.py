@@ -13,6 +13,7 @@ from app.reports.exporter import render_markdown_report
 from app.workers.pipeline import run_live_analysis_pipeline
 from app.collectors.reference_finder import find_reference_videos
 from app.media.screenshot import get_cached_profile_screenshot
+from app.media.thumbnails import get_video_thumbnail
 from app.schemas.contracts import (
     AnalysisCreateRequest,
     AnalysisJobOut,
@@ -403,7 +404,7 @@ def _build_report_for_job(job_id: UUID) -> AnalysisReport:
     }
     analyzed_videos = []
     for v in vids_res:
-        thumb = None
+        thumb = get_video_thumbnail(v["url"])
         t_status = tr_map.get(v["id"])
         analyzed_videos.append(
             AnalyzedVideoOut(

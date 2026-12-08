@@ -207,6 +207,7 @@ class AnalysisJobOut(BaseModel):
 class AnalyzedVideoOut(BaseModel):
     external_video_id: str
     url: str
+    thumbnail_url: str | None = None
     caption: str | None = None
     thumbnail_url: str | None = None
     published_at: datetime | None = None
