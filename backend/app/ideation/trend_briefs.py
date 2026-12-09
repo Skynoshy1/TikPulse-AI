@@ -6,7 +6,13 @@ from google import genai
 from google.genai import types
 
 from app.ideation.engine import GEMINI_MODEL, call_gemini_with_retry
-from app.schemas.contracts import ChannelDNA, TrendFitResult
+from app.schemas.contracts import (
+    ChannelDiagnosisOut,
+    ChannelDNA,
+    DiagnosisSolutionOut,
+    ReferenceVideoOut,
+    TrendFitResult,
+)
 
 FALLBACK_MSG = "Chưa đủ dữ liệu để gợi ý cách triển khai"
 
@@ -124,6 +130,78 @@ def enrich_pillar_descriptions(
                 p.description = str(descs[p.label]).strip()
     except Exception:
         pass
+
+
+def generate_channel_diagnosis(
+    dna: ChannelDNA,
+    sample_captions: Sequence[str] | None,
+    total_views: int,
+    total_likes: int,
+    avg_engagement_pct: float | None,
+    reference_videos: Sequence[ReferenceVideoOut] | None = None,
+) -> ChannelDiagnosisOut | None:
+    """Generate channel-specific Overview, Problems, and Evidence-backed Solutions via Gemini."""
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if not api_key:
+        return None
+    try:
+        client = genai.Client(api_key=api_key)
+        refs_payload = [
+            {
+                "channel": r.channel_username,
+                "caption": r.caption,
+                "views": r.views,
+                "likes": r.likes,
+            }
+            for r in (reference_videos or [])[:5]
+        ]
+        payload = {
+            "channel": dna.channel_username,
+            "total_views": total_views,
+            "total_likes": total_likes,
+            "avg_engagement_pct": avg_engagement_pct,
+            "sample_videos": list(sample_captions or [])[:8],
+            "reference_videos": refs_payload,
+        }
+        prompt = (
+            "Bạn là chuyên gia phân tích kênh TikTok. Dựa trên `sample_videos` thật của kênh, số liệu tương tác và `reference_videos`, "
+            "hãy phân tích độc lập cho kênh này (TUYỆT ĐỐI KHÔNG dùng cụm từ cứng như 'Daily Vlog', 'Taxonomy', 'MVP'):\n"
+            "1. main_topic: 1 cụm từ ngắn gọn mô tả đúng chủ đề chính kênh đang làm (ví dụ: 'giới thiệu dịch vụ kho tự quản').\n"
+            "2. target_audience: tệp người xem chủ yếu của kênh.\n"
+            "3. performance_assessment: đánh giá tổng lượt xem, lượt thích và % tương tác hiện tại là thấp, bình ổn hay tốt.\n"
+            "4. problems: mảng 2 vấn đề cụ thể kênh đang gặp phải (hoặc 2 điểm cần cải thiện nếu tương tác đã ổn).\n"
+            "5. solutions: mảng 2 object giải pháp tương ứng 1-1 với `problems`, mỗi object gồm: "
+            "problem_title, suggestion (gợi ý cụ thể nên tham khảo tuýp nội dung/kênh nào trong `reference_videos`), "
+            "why_it_helps (vì sao giúp giải quyết vấn đề), evidence_text (bằng chứng số lượt xem/thích thật từ `reference_videos`).\n"
+            "Trả về JSON object với đúng các key: main_topic, target_audience, performance_assessment, problems, solutions.\n"
+            f"Dữ liệu:\n{json.dumps(payload, ensure_ascii=False)}"
+        )
+        resp = call_gemini_with_retry(
+            client=client,
+            model=GEMINI_MODEL,
+            contents=prompt,
+            config=types.GenerateContentConfig(response_mime_type="application/json", temperature=0.3),
+        )
+        data = json.loads(resp.text or "{}")
+        sols = [
+            DiagnosisSolutionOut(
+                problem_title=str(s.get("problem_title") or ""),
+                suggestion=str(s.get("suggestion") or ""),
+                why_it_helps=str(s.get("why_it_helps") or ""),
+                evidence_text=str(s.get("evidence_text") or ""),
+            )
+            for s in (data.get("solutions") or [])
+            if isinstance(s, dict)
+        ]
+        return ChannelDiagnosisOut(
+            main_topic=str(data.get("main_topic") or ""),
+            target_audience=str(data.get("target_audience") or ""),
+            performance_assessment=str(data.get("performance_assessment") or ""),
+            problems=[str(p) for p in (data.get("problems") or []) if str(p).strip()],
+            solutions=sols,
+        )
+    except Exception:
+        return None
 
 
 def filter_ready_trends(trends: Sequence[TrendFitResult]) -> list[TrendFitResult]:

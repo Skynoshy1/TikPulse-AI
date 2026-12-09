@@ -249,6 +249,21 @@ class ReferenceVideoOut(BaseModel):
     opening_and_shots: str = ""
 
 
+class DiagnosisSolutionOut(BaseModel):
+    problem_title: str
+    suggestion: str
+    why_it_helps: str
+    evidence_text: str = ""
+
+
+class ChannelDiagnosisOut(BaseModel):
+    main_topic: str
+    target_audience: str
+    performance_assessment: str
+    problems: list[str] = Field(default_factory=list)
+    solutions: list[DiagnosisSolutionOut] = Field(default_factory=list)
+
+
 class AnalysisReport(BaseModel):
     job_id: UUID
     channel: ChannelSnapshot
@@ -269,3 +284,4 @@ class AnalysisReport(BaseModel):
     profile_screenshot: ProfileScreenshotOut | None = None
     reference_videos: list[ReferenceVideoOut] = Field(default_factory=list)
     reference_discovery_note: str | None = None
+    channel_diagnosis: ChannelDiagnosisOut | None = None

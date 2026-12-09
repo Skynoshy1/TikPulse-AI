@@ -7,7 +7,12 @@ from fastapi.responses import PlainTextResponse
 
 from app.core.supabase_client import supabase
 from app.ideation.engine import generate_grounded_ideas_with_meta
-from app.ideation.trend_briefs import enrich_pillar_descriptions, enrich_trends_with_briefs, filter_ready_trends
+from app.ideation.trend_briefs import (
+    enrich_pillar_descriptions,
+    enrich_trends_with_briefs,
+    filter_ready_trends,
+    generate_channel_diagnosis,
+)
 from app.matching.scorer import score_trend_fit
 from app.reports.exporter import render_markdown_report
 from app.workers.pipeline import run_live_analysis_pipeline
@@ -453,6 +458,14 @@ def _build_report_for_job(job_id: UUID) -> AnalysisReport:
         profile_screenshot=get_cached_profile_screenshot(ch["username"]),
         reference_videos=ref_videos,
         reference_discovery_note=ref_note,
+        channel_diagnosis=generate_channel_diagnosis(
+            dna=dna,
+            sample_captions=sample_captions,
+            total_views=sum((v.get("view_count") or 0) for v in vids_res),
+            total_likes=sum((v.get("like_count") or 0) for v in vids_res),
+            avg_engagement_pct=(channel_summary or {}).get("avg_engagement_pct"),
+            reference_videos=ref_videos,
+        ),
     )
 
 

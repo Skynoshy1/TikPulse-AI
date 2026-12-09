@@ -308,29 +308,77 @@ export default function App() {
                 )}
               </div>
 
-              {report.channel_summary?.style_summary && (
-                <p className="mt-4 text-sm text-[#F4F7FB]/85">
-                  <strong className="text-[#F4F7FB]">Phong cách kênh:</strong> {report.channel_summary.style_summary}
-                </p>
-              )}
+              {/* 1. Xác định chung & 2. Vấn đề + Giải pháp */}
+              {report.channel_diagnosis ? (
+                <div className="mt-6 space-y-5">
+                  <div className="rounded-2xl border border-white/[0.08] bg-[#071A3A]/75 p-5">
+                    <h3 className="font-display text-xs font-semibold uppercase tracking-wider text-[#D7FF3F]">
+                      1/ Xác định chung về kênh
+                    </h3>
+                    <p className="mt-2 text-sm leading-relaxed text-[#F4F7FB]/90">
+                      Kênh của bạn tập trung chủ yếu vào{' '}
+                      <span className="rounded-md bg-[#D7FF3F]/15 px-2 py-0.5 font-semibold text-[#D7FF3F]">
+                        {report.channel_diagnosis.main_topic}
+                      </span>
+                      . Tệp người xem chủ yếu là {report.channel_diagnosis.target_audience}.{' '}
+                      {report.channel_diagnosis.performance_assessment}
+                    </p>
+                  </div>
 
-              {/* Content Pillars */}
-              <div className="mt-6">
-                <h3 className="mb-3 font-display text-xs font-semibold uppercase tracking-wider text-[#F4F7FB]/70">
-                  Các chủ đề kênh thường đăng
-                </h3>
-                <div className="grid gap-3 sm:grid-cols-3">
-                  {report.dna.pillars.map((p, idx) => (
-                    <div key={idx} className="rounded-2xl border border-white/[0.07] bg-[#071A3A]/75 p-4">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-display text-sm font-semibold text-[#F4F7FB]">{p.label}</span>
-                        <span className="font-display text-sm font-bold text-[#D7FF3F]">{p.share_pct}%</span>
-                      </div>
-                      {p.description && <p className="mt-1.5 text-xs text-[#F4F7FB]/70">{p.description}</p>}
+                  {(report.channel_diagnosis.problems.length > 0 ||
+                    report.channel_diagnosis.solutions.length > 0) && (
+                    <div className="grid gap-4 lg:grid-cols-2">
+                      {report.channel_diagnosis.problems.length > 0 && (
+                        <div className="rounded-2xl border border-amber-400/25 bg-[#071A3A]/75 p-5">
+                          <h3 className="font-display text-xs font-semibold uppercase tracking-wider text-amber-300">
+                            2/ Vấn đề cần cải thiện
+                          </h3>
+                          <ul className="mt-3 space-y-2 text-sm text-[#F4F7FB]/85">
+                            {report.channel_diagnosis.problems.map((prob, idx) => (
+                              <li key={idx} className="flex gap-2">
+                                <span className="font-bold text-amber-300">{idx + 1}.</span>
+                                <span>{prob}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+
+                      {report.channel_diagnosis.solutions.length > 0 && (
+                        <div className="rounded-2xl border border-[#D7FF3F]/25 bg-[#071A3A]/75 p-5">
+                          <h3 className="font-display text-xs font-semibold uppercase tracking-wider text-[#D7FF3F]">
+                            Giải pháp đề xuất
+                          </h3>
+                          <div className="mt-3 space-y-3">
+                            {report.channel_diagnosis.solutions.map((sol, idx) => (
+                              <div key={idx} className="rounded-xl border border-white/[0.06] bg-[#10233F]/70 p-3 text-xs">
+                                <p className="font-display font-bold text-[#D7FF3F]">
+                                  {idx + 1}. {sol.problem_title}
+                                </p>
+                                <p className="mt-1 text-[#F4F7FB]/90">{sol.suggestion}</p>
+                                {sol.why_it_helps && (
+                                  <p className="mt-1 text-[#F4F7FB]/75">{sol.why_it_helps}</p>
+                                )}
+                                {sol.evidence_text && (
+                                  <p className="mt-1.5 text-[#D7FF3F]/90">
+                                    <strong>Bằng chứng:</strong> {sol.evidence_text}
+                                  </p>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
                     </div>
-                  ))}
+                  )}
                 </div>
-              </div>
+              ) : (
+                report.channel_summary?.style_summary && (
+                  <p className="mt-4 text-sm text-[#F4F7FB]/85">
+                    <strong className="text-[#F4F7FB]">Phong cách kênh:</strong> {report.channel_summary.style_summary}
+                  </p>
+                )
+              )}
             </section>
 
             {/* 02 — Analyzed Videos (Visual Thumbnail Grid) */}

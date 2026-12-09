@@ -109,6 +109,18 @@ export interface AnalysisReport {
   analyzed_videos?: AnalyzedVideoOut[];
   reference_videos?: ReferenceVideoOut[];
   reference_discovery_note?: string | null;
+  channel_diagnosis?: {
+    main_topic: string;
+    target_audience: string;
+    performance_assessment: string;
+    problems: string[];
+    solutions: {
+      problem_title: string;
+      suggestion: string;
+      why_it_helps: string;
+      evidence_text: string;
+    }[];
+  } | null;
   profile_screenshot?: {
     status: string;
     image_url?: string | null;
