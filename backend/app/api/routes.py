@@ -8,6 +8,7 @@ from fastapi.responses import PlainTextResponse
 from app.core.supabase_client import supabase
 from app.ideation.engine import generate_grounded_ideas_with_meta
 from app.ideation.trend_briefs import (
+    build_trends_from_references,
     enrich_pillar_descriptions,
     enrich_trends_with_briefs,
     filter_ready_trends,
@@ -327,6 +328,9 @@ def _build_report_for_job(job_id: UUID) -> AnalysisReport:
     enrich_pillar_descriptions(dna, sample_captions=sample_captions)
     enrich_trends_with_briefs(best_trends[:5], dna, sample_captions=sample_captions)
     ref_videos, ref_note = find_reference_videos(dna, sample_captions=sample_captions, limit=5)
+    dynamic_trends = build_trends_from_references(dna, ref_videos, sample_captions=sample_captions)
+    if dynamic_trends:
+        best_trends = dynamic_trends
     anti_trends = sorted([r for r in fit_results if r.is_anti_trend], key=lambda r: r.trend_score, reverse=True)[:10]
 
     ideas, _, ideation_meta = generate_grounded_ideas_with_meta(

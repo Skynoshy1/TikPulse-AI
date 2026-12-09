@@ -220,6 +220,82 @@ def generate_channel_diagnosis(
         return None
 
 
+def build_trends_from_references(
+    dna: ChannelDNA,
+    reference_videos: Sequence[ReferenceVideoOut],
+    sample_captions: Sequence[str] | None = None,
+) -> list[TrendFitResult]:
+    """Synthesize channel-specific trend/format proposals directly from live reference_videos."""
+    same_topic = [r for r in reference_videos if r.reference_group != "off_topic_craft"]
+    if not same_topic:
+        return []
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if not api_key:
+        return []
+    try:
+        from uuid import uuid4
+
+        client = genai.Client(api_key=api_key)
+        payload = {
+            "channel": dna.channel_username,
+            "sample_channel_videos": list(sample_captions or [])[:6],
+            "reference_videos": [
+                {
+                    "url": r.url,
+                    "channel": r.channel_username,
+                    "caption": r.caption,
+                    "views": r.views,
+                    "likes": r.likes,
+                }
+                for r in same_topic[:4]
+            ],
+        }
+        prompt = (
+            "Dựa trên `sample_channel_videos` của kênh và các `reference_videos` thật vừa tìm được bên dưới, "
+            "hãy tổng hợp 3 dạng nội dung / xu hướng THỰC SỰ PHÙ HỢP với tệp khán giả và mục tiêu của kênh này "
+            "(TUYỆT ĐỐI KHÔNG lấy các trend cũ không liên quan như 'Cake or fake', 'Chạy Về Ánh Dương', không dùng từ kỹ thuật).\n"
+            "Trả về JSON object có key 'trends' là mảng gồm: "
+            "short_title (tiêu đề tiếng Việt <= 10 từ), what_it_is, why_it_fits, how_to_film, highlight_tip, caution_note, source_url (chọn đúng 1 url từ reference_videos).\n"
+            f"Dữ liệu:\n{json.dumps(payload, ensure_ascii=False)}"
+        )
+        resp = call_gemini_with_retry(
+            client=client,
+            model=GEMINI_MODEL,
+            contents=prompt,
+            config=types.GenerateContentConfig(response_mime_type="application/json", temperature=0.3),
+        )
+        items = json.loads(resp.text or "{}").get("trends") or []
+        out: list[TrendFitResult] = []
+        valid_urls = {r.url for r in same_topic}
+        for it in items:
+            if not isinstance(it, dict) or not it.get("short_title"):
+                continue
+            src = it.get("source_url") if it.get("source_url") in valid_urls else same_topic[0].url
+            out.append(
+                TrendFitResult(
+                    trend_id=uuid4(),
+                    trend_name=str(it["short_title"]),
+                    trend_type="topic",
+                    trend_score=0.8,
+                    trend_fit_score=0.8,
+                    opportunity_score=0.8,
+                    lifecycle_label="Dạng nội dung đáng thử",
+                    fit_label="Phù hợp kênh",
+                    short_title=str(it["short_title"]),
+                    what_it_is=str(it.get("what_it_is") or ""),
+                    why_it_fits=str(it.get("why_it_fits") or ""),
+                    how_to_film=str(it.get("how_to_film") or ""),
+                    highlight_tip=str(it.get("highlight_tip") or ""),
+                    caution_note=str(it.get("caution_note") or ""),
+                    source_url=src,
+                    explanation="Tổng hợp từ video tham khảo cùng chủ đề.",
+                )
+            )
+        return out
+    except Exception:
+        return []
+
+
 def filter_ready_trends(trends: Sequence[TrendFitResult]) -> list[TrendFitResult]:
     """Keep only trends that have real Vietnamese explanations (never show empty/fallback cards)."""
     ready: list[TrendFitResult] = []
