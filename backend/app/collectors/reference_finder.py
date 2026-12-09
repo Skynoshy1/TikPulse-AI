@@ -422,6 +422,45 @@ def find_reference_videos(
     same_topic.sort(key=lambda x: x[0], reverse=True)
     off_topic_craft.sort(key=lambda x: x[0], reverse=True)
 
+    # Audience & Production-Feasibility Gate via Gemini (rejects unrealistic VFX/mascot/off-audience channels)
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if api_key and (same_topic or off_topic_craft):
+        try:
+            pool_cands = [v for _, v in (same_topic[:8] + off_topic_craft[:4])]
+            client = genai.Client(api_key=api_key)
+            gate_payload = {
+                "target_channel": dna.channel_username,
+                "target_samples": list(sample_captions or [])[:5],
+                "candidates": [
+                    {
+                        "external_video_id": v["external_video_id"],
+                        "channel": ch_map.get(v.get("channel_id"), {}).get("username", ""),
+                        "caption": (v.get("caption") or "")[:120],
+                        "views": v.get("view_count"),
+                    }
+                    for v in pool_cands
+                ],
+            }
+            gate_prompt = (
+                "Bạn là chuyên gia đánh giá độ phù hợp kênh TikTok. Hãy loại bỏ các video ứng viên KHÔNG phù hợp về tệp khán giả "
+                "hoặc kỹ năng sản xuất quá đặc thù/khó học theo (ví dụ: không đề xuất ảo thuật/VFX thượng thừa như zachking cho kênh vlog đời thường/dịch vụ; "
+                "không đề xuất hoạt hình/mascot học ngoại ngữ như duolingo cho kênh gaming/gameplay; ưu tiên kênh có tuyến nội dung và tệp người xem tương đồng, học hỏi được thật).\n"
+                "Trả về JSON: {\"keep_ids\": [\"<external_video_id>\"]}.\n"
+                f"Dữ liệu:\n{json.dumps(gate_payload, ensure_ascii=False)}"
+            )
+            g_resp = call_gemini_with_retry(
+                client=client,
+                model=GEMINI_MODEL,
+                contents=gate_prompt,
+                config=types.GenerateContentConfig(response_mime_type="application/json", temperature=0.2),
+            )
+            keep_ids = set(str(x) for x in (json.loads(g_resp.text or "{}").get("keep_ids") or []))
+            if keep_ids:
+                same_topic = [(s, v) for s, v in same_topic if v["external_video_id"] in keep_ids]
+                off_topic_craft = [(s, v) for s, v in off_topic_craft if v["external_video_id"] in keep_ids]
+        except Exception:
+            pass
+
     selected: list[tuple[str, dict[str, Any]]] = []
     per_ch_count: dict[str, int] = {}
     for _, v in same_topic:
