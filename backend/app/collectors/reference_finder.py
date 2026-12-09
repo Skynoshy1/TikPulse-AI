@@ -408,8 +408,11 @@ def find_reference_videos(
                 rejected_count += 1
                 continue
 
-            perf = min(_views_per_day(v) / 50000.0, 1.0) * 0.5 + min(_engagement_rate(v) * 5.0, 1.0) * 0.5
-            final_score = sim * 100.0 + perf * 5.0
+            import math
+            log_views = min(math.log10(max(1, v.get("view_count") or 1)) / 6.0, 1.0)
+            log_likes = min(math.log10(max(1, v.get("like_count") or 1)) / 5.0, 1.0)
+            perf = log_views * 0.4 + log_likes * 0.35 + min(_engagement_rate(v) * 5.0, 1.0) * 0.25
+            final_score = sim * 65.0 + perf * 35.0
 
             if sim >= SAME_TOPIC_THRESHOLD:
                 same_topic.append((final_score, v))
