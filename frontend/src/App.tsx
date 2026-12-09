@@ -10,13 +10,32 @@ const DIFFICULTY_VI: Record<string, string> = {
   high: 'Cần đầu tư',
 };
 
+const REPORT_CACHE_KEY = 'tikpulse_last_report_v1';
+const REPORT_CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutes
+
+function loadCachedReport(): { channelInput: string; report: AnalysisReport } | null {
+  try {
+    const raw = localStorage.getItem(REPORT_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { savedAt: number; channelInput: string; report: AnalysisReport };
+    if (!parsed?.savedAt || Date.now() - parsed.savedAt >= REPORT_CACHE_TTL_MS) {
+      localStorage.removeItem(REPORT_CACHE_KEY);
+      return null;
+    }
+    return { channelInput: parsed.channelInput, report: parsed.report };
+  } catch {
+    return null;
+  }
+}
+
 export default function App() {
-  const [channelInput, setChannelInput] = useState('@schannelvn');
+  const initialCache = loadCachedReport();
+  const [channelInput, setChannelInput] = useState(initialCache?.channelInput ?? '@schannelvn');
   const [loading, setLoading] = useState(false);
   const [stepLabel, setStepLabel] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [job, setJob] = useState<AnalysisJobOut | null>(null);
-  const [report, setReport] = useState<AnalysisReport | null>(null);
+  const [report, setReport] = useState<AnalysisReport | null>(initialCache?.report ?? null);
   const [trendFilter, setTrendFilter] = useState<'all' | 'topic' | 'audio' | 'hashtag'>('all');
 
   async function handleAnalyze(e?: React.FormEvent, overrideInput?: string, forceRefresh = false) {
@@ -55,6 +74,14 @@ export default function App() {
       const rep = await getAnalysisReport(current.job_id);
       setJob({ ...current, progress_pct: 100 });
       setReport(rep);
+      try {
+        localStorage.setItem(
+          REPORT_CACHE_KEY,
+          JSON.stringify({ savedAt: Date.now(), channelInput: target, report: rep }),
+        );
+      } catch {
+        // Ignore storage quota errors
+      }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Không thể kết nối tới máy chủ.';
       if (msg.includes('Failed to fetch') || msg.includes('NetworkError')) {
