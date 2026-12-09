@@ -89,6 +89,43 @@ def _apply_fallback(t: TrendFitResult) -> None:
     t.caution_note = FALLBACK_MSG
 
 
+def enrich_pillar_descriptions(
+    dna: ChannelDNA,
+    sample_captions: Sequence[str] | None = None,
+) -> None:
+    """Replace generic 'Taxonomy-mapped pillar' with channel-specific Vietnamese explanations via Gemini."""
+    if not dna.pillars:
+        return
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if not api_key:
+        return
+    try:
+        client = genai.Client(api_key=api_key)
+        payload = {
+            "channel": dna.channel_username,
+            "pillars": [p.label for p in dna.pillars],
+            "sample_videos": list(sample_captions or [])[:6],
+        }
+        prompt = (
+            "Dựa trên `sample_videos` thật của kênh, hãy giải thích ngắn gọn (1 câu tiếng Việt, không dùng từ 'Taxonomy') "
+            "vì sao kênh này được xếp vào từng chủ đề trong `pillars` (kênh thực sự đang làm nội dung gì trong mảng đó).\n"
+            "Trả về JSON: {\"descriptions\": {\"<pillar_label>\": \"<1 câu giải thích>\"}}.\n"
+            f"Dữ liệu:\n{json.dumps(payload, ensure_ascii=False)}"
+        )
+        resp = call_gemini_with_retry(
+            client=client,
+            model=GEMINI_MODEL,
+            contents=prompt,
+            config=types.GenerateContentConfig(response_mime_type="application/json", temperature=0.3),
+        )
+        descs = json.loads(resp.text or "{}").get("descriptions") or {}
+        for p in dna.pillars:
+            if p.label in descs and str(descs[p.label]).strip():
+                p.description = str(descs[p.label]).strip()
+    except Exception:
+        pass
+
+
 def filter_ready_trends(trends: Sequence[TrendFitResult]) -> list[TrendFitResult]:
     """Keep only trends that have real Vietnamese explanations (never show empty/fallback cards)."""
     ready: list[TrendFitResult] = []
