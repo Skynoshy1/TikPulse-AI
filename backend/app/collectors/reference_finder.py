@@ -4,6 +4,7 @@ import os
 from datetime import datetime, timedelta, timezone
 from typing import Any, Sequence
 
+import re
 import httpx
 import numpy as np
 from google import genai
@@ -37,6 +38,121 @@ def _fetch_thumbnail_oembed(url: str) -> str | None:
     except Exception:
         pass
     return None
+
+
+def _generate_search_queries(dna: ChannelDNA, sample_captions: Sequence[str] | None) -> list[str]:
+    """Generate 2-3 targeted TikTok search queries from the channel's actual content."""
+    fallback = [p.label for p in dna.pillars[:2] if p.label] or [dna.niche.value]
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if not api_key:
+        return fallback
+    try:
+        client = genai.Client(api_key=api_key)
+        prompt = (
+            "Từ các chủ đề và caption thật của kênh TikTok dưới đây, hãy tạo 3 cụm từ khóa ngắn (3-5 từ, tiếng Việt hoặc tiếng Anh) "
+            "để tìm các video TikTok tương tự từ những kênh khác. Trả về JSON: {\"queries\": [\"...\"]}.\n"
+            f"Pillars: {[p.label for p in dna.pillars]}\nCaptions: {list(sample_captions or [])[:4]}"
+        )
+        resp = call_gemini_with_retry(
+            client=client,
+            model=GEMINI_MODEL,
+            contents=prompt,
+            config=types.GenerateContentConfig(response_mime_type="application/json", temperature=0.3),
+        )
+        qs = json.loads(resp.text or "{}").get("queries") or []
+        clean = [str(q).strip() for q in qs if str(q).strip()][:3]
+        return clean or fallback
+    except Exception:
+        return fallback
+
+
+def _discover_tiktok_urls_via_search(queries: list[str], target_username: str, max_urls: int = 8) -> list[str]:
+    """Discover real TikTok video URLs across any channel via public search (no login, no DB dependency)."""
+    found: list[str] = []
+    seen: set[str] = set()
+    headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
+    for q in queries[:3]:
+        try:
+            r = httpx.post(
+                "https://html.duckduckgo.com/html/",
+                data={"q": f"site:tiktok.com video {q}"},
+                headers=headers,
+                timeout=8.0,
+                follow_redirects=True,
+            )
+            if r.status_code != 200:
+                continue
+            for url in re.findall(r"https://www\.tiktok\.com/@([A-Za-z0-9_.]+)/video/(\d+)", r.text):
+                author, vid_id = url[0], url[1]
+                if author.lower() == target_username:
+                    continue
+                full_url = f"https://www.tiktok.com/@{author}/video/{vid_id}"
+                if full_url not in seen:
+                    seen.add(full_url)
+                    found.append(full_url)
+                    if len(found) >= max_urls:
+                        return found
+        except Exception:
+            continue
+    return found
+
+
+def _fetch_and_store_discovered_videos(urls: list[str], target_niche: str) -> dict[str, Any]:
+    """Fetch metadata-only (no download, no ASR) for discovered TikTok URLs and store in Supabase."""
+    import yt_dlp
+    now_iso = datetime.now(timezone.utc).isoformat()
+    stats = {"discovered_ok": 0, "discovered_fail": 0}
+    if not urls:
+        return stats
+
+    ydl_opts = {"quiet": True, "no_warnings": True, "skip_download": True, "socket_timeout": 8}
+    with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+        for url in urls:
+            try:
+                info = ydl.extract_info(url, download=False) or {}
+                author = (info.get("uploader") or info.get("channel") or "").strip().lstrip("@")
+                ext_id = str(info.get("id") or "")
+                if not author or not ext_id:
+                    continue
+                ch_res = supabase.table("channels").select("id").eq("username", author).limit(1).execute().data
+                if ch_res:
+                    ch_id = ch_res[0]["id"]
+                else:
+                    ins = supabase.table("channels").insert({
+                        "username": author,
+                        "display_name": info.get("creator") or author,
+                        "niche": target_niche,
+                        "source": "tiktok_search_discovery",
+                        "is_demo": False,
+                        "last_collected_at": now_iso,
+                    }).execute().data
+                    ch_id = ins[0]["id"]
+
+                ts = info.get("timestamp")
+                pub_iso = datetime.fromtimestamp(ts, tz=timezone.utc).isoformat() if isinstance(ts, (int, float)) else now_iso
+                row = {
+                    "channel_id": ch_id,
+                    "external_video_id": ext_id,
+                    "url": url,
+                    "caption": (info.get("description") or info.get("title") or "")[:500],
+                    "hashtags": [],
+                    "published_at": pub_iso,
+                    "view_count": info.get("view_count"),
+                    "like_count": info.get("like_count"),
+                    "comment_count": info.get("comment_count"),
+                    "share_count": info.get("repost_count"),
+                    "source": "tiktok_search_discovery",
+                    "collected_at": now_iso,
+                }
+                existing = supabase.table("videos").select("id").eq("channel_id", ch_id).eq("external_video_id", ext_id).execute().data
+                if existing:
+                    supabase.table("videos").update({"view_count": row["view_count"], "like_count": row["like_count"], "collected_at": now_iso}).eq("id", existing[0]["id"]).execute()
+                else:
+                    supabase.table("videos").insert(row).execute()
+                stats["discovered_ok"] += 1
+            except Exception:
+                stats["discovered_fail"] += 1
+    return stats
 
 
 def _refresh_reference_channels(target: str, target_niche: str) -> dict[str, Any]:
@@ -199,7 +315,12 @@ def find_reference_videos(
     target_niche = dna.niche.value if hasattr(dna.niche, "value") else str(dna.niche)
     keywords = _topic_keywords(dna, sample_captions)
 
-    # Refresh live reference channels (metadata-only, no video download, no ASR)
+    # 1. Independent live discovery across TikTok (works even if DB is empty)
+    queries = _generate_search_queries(dna, sample_captions)
+    discovered_urls = _discover_tiktok_urls_via_search(queries, target, max_urls=6)
+    disc_stats = _fetch_and_store_discovered_videos(discovered_urls, target_niche)
+
+    # 2. Also refresh known niche channels if needed
     refresh_stats = _refresh_reference_channels(target, target_niche)
 
     ch_rows = (
