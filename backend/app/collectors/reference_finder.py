@@ -485,10 +485,12 @@ def find_reference_videos(
                 ],
             }
             prompt = (
-                "Bạn là biên tập viên chiến lược TikTok. Với mỗi video trong `reference_videos`:\n"
-                "- Nếu group == 'same_topic': giải thích vì sao hợp chủ đề kênh, điểm nên học, cách làm lại theo phong cách riêng và kịch bản mở đầu/cảnh quay.\n"
-                "- Nếu group == 'off_topic_craft': BẮT BUỘC nói rõ video này nằm ngoài mảng chính của kênh, chỉ nên học kỹ thuật quay/dựng/mở đầu/chuyển cảnh nào, "
-                "phần nào KHÔNG nên học theo vì lệch khán giả kênh, và cách áp dụng kỹ thuật đó vào một video đúng chủ đề của kênh.\n"
+                "Bạn là trợ lý sáng tạo nội dung TikTok. Với mỗi video trong `reference_videos`, hãy viết bằng tiếng Việt tự nhiên, "
+                "TUYỆT ĐỐI KHÔNG dùng từ kỹ thuật như 'same_topic', 'pillar', 'model', 'off_topic_craft':\n"
+                "- why_selected: Giải thích tự nhiên theo mẫu: 'Đây là kênh chuyên làm về ..., hợp với kênh của bạn vì giúp bạn học được ... thông qua video này.'\n"
+                "- what_to_learn: 1 câu ngắn chỉ ra điểm đắt giá nhất trong video này.\n"
+                "- how_to_adapt: 1 câu ngắn gợi ý người dùng bấm xem trực tiếp video gốc này để hình dung cách họ dẫn dắt/chuyển cảnh (kèm lưu ý nếu video nằm ngoài mảng chính của kênh).\n"
+                "- opening_and_shots: để chuỗi rỗng \"\".\n"
                 "Trả về JSON object có key 'items' gồm: external_video_id, why_selected, what_to_learn, how_to_adapt, opening_and_shots.\n"
                 f"Dữ liệu:\n{json.dumps(payload, ensure_ascii=False)}"
             )
