@@ -21,6 +21,8 @@ SAME_TOPIC_THRESHOLD = 0.48
 CRAFT_ONLY_THRESHOLD = 0.34
 MAX_VIDEO_AGE_DAYS = 180
 MAX_PER_SOURCE_CHANNEL = 2
+MIN_REF_LIKES = 1000
+MIN_REF_VIEWS = 10000
 
 REFERENCE_CHANNELS_BY_NICHE: dict[str, list[str]] = {
     "tech_ai": ["mrwhosetheboss", "linustech", "openai"],
@@ -370,6 +372,9 @@ def find_reference_videos(
             except Exception:
                 pass
         if not (v.get("caption") or "").strip():
+            rejected_count += 1
+            continue
+        if (v.get("like_count") or 0) < MIN_REF_LIKES and (v.get("view_count") or 0) < MIN_REF_VIEWS:
             rejected_count += 1
             continue
         candidates_vids.append(v)
