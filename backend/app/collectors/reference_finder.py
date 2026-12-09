@@ -442,9 +442,10 @@ def find_reference_videos(
                 ],
             }
             gate_prompt = (
-                "Bạn là chuyên gia đánh giá độ phù hợp kênh TikTok. Hãy loại bỏ các video ứng viên KHÔNG phù hợp về tệp khán giả "
-                "hoặc kỹ năng sản xuất quá đặc thù/khó học theo (ví dụ: không đề xuất ảo thuật/VFX thượng thừa như zachking cho kênh vlog đời thường/dịch vụ; "
-                "không đề xuất hoạt hình/mascot học ngoại ngữ như duolingo cho kênh gaming/gameplay; ưu tiên kênh có tuyến nội dung và tệp người xem tương đồng, học hỏi được thật).\n"
+                "Bạn là chuyên gia đánh giá độ phù hợp kênh TikTok cho mọi lĩnh vực. Hãy loại bỏ các video ứng viên KHÔNG phù hợp về "
+                "(1) tệp khán giả mục tiêu, (2) tuyến nội dung chính, hoặc (3) đòi hỏi kỹ năng sản xuất/kỹ xảo/định dạng quá đặc thù "
+                "mà kênh đang phân tích không thể học hỏi hoặc áp dụng thực tế. Chỉ giữ lại những video cùng tệp người xem, "
+                "cùng hệ sinh thái nội dung và có kỹ thuật quay/dựng/kể chuyện khả thi để học theo.\n"
                 "Trả về JSON: {\"keep_ids\": [\"<external_video_id>\"]}.\n"
                 f"Dữ liệu:\n{json.dumps(gate_payload, ensure_ascii=False)}"
             )
