@@ -146,20 +146,35 @@ def generate_channel_diagnosis(
         return None
     try:
         client = genai.Client(api_key=api_key)
-        refs_payload = [
-            {
+        refs_payload = []
+        peer_engs = []
+        peer_views = []
+        for r in (reference_videos or [])[:6]:
+            v_cnt = r.views or 0
+            l_cnt = r.likes or 0
+            c_cnt = r.comments or 0
+            s_cnt = r.shares or 0
+            eng_pct = round(((l_cnt + c_cnt + s_cnt) / v_cnt) * 100, 2) if v_cnt > 0 else None
+            if eng_pct is not None:
+                peer_engs.append(eng_pct)
+            if v_cnt > 0:
+                peer_views.append(v_cnt)
+            refs_payload.append({
                 "channel": r.channel_username,
                 "caption": r.caption,
                 "views": r.views,
                 "likes": r.likes,
-            }
-            for r in (reference_videos or [])[:5]
-        ]
+                "engagement_pct": eng_pct,
+            })
+        peer_avg_eng = round(sum(peer_engs) / len(peer_engs), 2) if peer_engs else None
+        peer_avg_views = int(sum(peer_views) / len(peer_views)) if peer_views else None
         payload = {
             "channel": dna.channel_username,
             "total_views": total_views,
             "total_likes": total_likes,
             "avg_engagement_pct": avg_engagement_pct,
+            "market_peer_avg_engagement_pct": peer_avg_eng,
+            "market_peer_avg_views": peer_avg_views,
             "sample_videos": list(sample_captions or [])[:8],
             "reference_videos": refs_payload,
         }
@@ -168,9 +183,8 @@ def generate_channel_diagnosis(
             "hãy phân tích độc lập cho kênh này (TUYỆT ĐỐI KHÔNG dùng cụm từ cứng như 'Daily Vlog', 'Taxonomy', 'MVP'):\n"
             "1. main_topic: 1 cụm từ ngắn gọn mô tả đúng chủ đề chính kênh đang làm (ví dụ: 'giới thiệu dịch vụ kho tự quản').\n"
             "2. target_audience: tệp người xem chủ yếu của kênh.\n"
-            "3. performance_assessment: đánh giá thẳng thắn tổng lượt xem, lượt thích và % tương tác theo chuẩn TikTok thực tế "
-            "(< 3% là THẤP so với mặt bằng chung TikTok, cần cải thiện mạnh hook và lý do tương tác; 3%-6% là bình ổn; > 6% là tốt). "
-            "Tuyệt đối không khen 'ổn định' nếu % tương tác < 3%.\n"
+            "3. performance_assessment: so sánh TRỰC TIẾP `avg_engagement_pct` và lượt xem của kênh với mặt bằng thực tế của các kênh cùng mảng/tham khảo "
+            "(`market_peer_avg_engagement_pct` và `market_peer_avg_views`). Nếu thấp hơn mặt bằng này thì nói thẳng là đang thấp hơn và nêu rõ chênh lệch, tuyệt đối không tự bịa mốc cứng.\n"
             "4. problems: mảng 2 vấn đề cụ thể kênh đang gặp phải (hoặc 2 điểm cần cải thiện nếu tương tác đã ổn).\n"
             "5. solutions: mảng 2 object giải pháp tương ứng 1-1 với `problems`, mỗi object gồm: "
             "problem_title, suggestion (gợi ý cụ thể nên tham khảo tuýp nội dung/kênh nào trong `reference_videos`), "
