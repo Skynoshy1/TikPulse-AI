@@ -19,7 +19,8 @@ from app.dna.repository import save_channel_dna
 from app.nlp.normalizer import fuse_video_text
 from app.schemas.contracts import JobStatus, Niche
 
-ASR_CONCURRENCY = max(1, int(os.getenv("ASR_CONCURRENCY", "2")))
+ASR_CONCURRENCY = max(1, int(os.getenv("ASR_CONCURRENCY", "1")))
+ASR_CPU_THREADS = max(1, int(os.getenv("ASR_CPU_THREADS", "2")))
 _ASR_MODEL: WhisperModel | None = None
 _HEAVY_PIPELINE_SEMAPHORE = asyncio.Semaphore(1)
 
@@ -27,7 +28,13 @@ _HEAVY_PIPELINE_SEMAPHORE = asyncio.Semaphore(1)
 def _get_asr_model() -> WhisperModel:
     global _ASR_MODEL
     if _ASR_MODEL is None:
-        _ASR_MODEL = WhisperModel("base", device="cpu", compute_type="int8", num_workers=ASR_CONCURRENCY)
+        _ASR_MODEL = WhisperModel(
+            "base",
+            device="cpu",
+            compute_type="int8",
+            cpu_threads=ASR_CPU_THREADS,
+            num_workers=ASR_CONCURRENCY,
+        )
     return _ASR_MODEL
 
 

@@ -6,6 +6,11 @@ services:
       - "8000:8000"
     env_file:
       - ./backend/.env
+    environment:
+      - ASR_CONCURRENCY=1
+      - ASR_CPU_THREADS=2
+      - OMP_NUM_THREADS=2
+      - MKL_NUM_THREADS=2
     volumes:
       - ./backend/app:/app/app
       - model_cache:/cache/huggingface
